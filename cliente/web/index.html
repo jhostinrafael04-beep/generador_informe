@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador Local de Informes</title>
+    <script src="https://tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
+    <div class="max-w-4xl mx-auto p-4 sm:p-6">
+        <header class="border-b border-slate-700 pb-4 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+                <h1 class="text-2xl font-bold text-emerald-400">Generador de Informes Lab</h1>
+                <p class="text-xs text-slate-400">IA 100% Local (Ollama Llama 3 + Moondream) | Red .panal/</p>
+            </div>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-950 text-emerald-300 border border-emerald-700 w-fit">
+                Conectado al Servidor PC
+            </span>
+        </header>
+
+        <section id="seccion-carga" class="bg-slate-800 rounded-xl p-5 shadow-lg border border-slate-700 mb-6">
+            <h2 class="text-lg font-semibold text-white mb-4">1. Datos y Archivos de la Practica</h2>
+            <form id="form-informe" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">Tema o Titulo de la Practica *</label>
+                    <input type="text" id="tema" name="tema" required placeholder="Ej. Ley de Ohm y circuitos" class="w-full rounded-lg bg-slate-900 border border-slate-600 px-3 py-2 text-white focus:border-emerald-400 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Plantilla Word (.docx) *</label>
+                        <input type="file" id="plantilla" name="plantilla" accept=".docx" required class="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-600 file:text-white">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Guia de Laboratorio (Opcional)</label>
+                        <input type="file" id="guia" name="guia" accept=".pdf,.docx,.txt" class="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Fotos de Montajes (Camara/Galeria)</label>
+                        <input type="file" id="fotos_montajes" name="fotos_montajes" accept="image/*" multiple class="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Fotos de Apuntes / Tablas (OCR)</label>
+                        <input type="file" id="fotos_apuntes" name="fotos_apuntes" accept="image/*" multiple class="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:text-white">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Archivo de Datos (Excel / CSV)</label>
+                        <input type="file" id="datos_archivo" name="datos_archivo" accept=".xlsx,.xls,.csv" class="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Notas o Valores Rapidos (Texto)</label>
+                        <textarea id="datos_texto_manual" name="datos_texto_manual" rows="2" placeholder="Ej. V1=5.02V, I1=0.15A..." class="w-full rounded-lg bg-slate-900 border border-slate-600 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none"></textarea>
+                    </div>
+                </div>
+                <button type="submit" id="btn-generar" class="w-full py-3 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg transition shadow-md">
+                    Procesar con IA Local y Generar Borrador
+                </button>
+            </form>
+            <div id="estado-carga" class="hidden mt-4 p-4 rounded-lg bg-slate-900 border border-emerald-500/50 text-center">
+                <p class="text-emerald-400 font-medium animate-pulse">Procesando en tu PC (OCR, Moondream, Bibliografia y Llama 3)...</p>
+                <p class="text-xs text-slate-400 mt-1">Esto puede tardar entre 30 y 90 segundos.</p>
+            </div>
+        </section>
+
+        <section id="seccion-editor" class="hidden bg-slate-800 rounded-xl p-5 shadow-lg border border-slate-700 space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-700 pb-3 gap-2">
+                <h2 class="text-lg font-semibold text-white">2. Vista Previa y Edicion del Borrador</h2>
+                <span id="badge-proyecto" class="text-xs bg-slate-700 text-slate-300 px-2.5 py-1 rounded">ID: ---</span>
+            </div>
+            <div class="space-y-5">
+                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="font-semibold text-emerald-400">Introduccion</label>
+                        <button type="button" onclick="regenerarSeccion('introduccion')" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-white">Regenerar con IA</button>
+                    </div>
+                    <textarea id="edit-introduccion" rows="5" class="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-sm text-slate-200 focus:border-emerald-400 focus:outline-none"></textarea>
+                </div>
+                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="font-semibold text-emerald-400">Marco Teorico (Con Citas Reales)</label>
+                        <button type="button" onclick="regenerarSeccion('marco_teorico')" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-white">Regenerar con IA</button>
+                    </div>
+                    <textarea id="edit-marco_teorico" rows="7" class="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-sm text-slate-200 focus:border-emerald-400 focus:outline-none"></textarea>
+                </div>
+                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="font-semibold text-emerald-400">Analisis de Resultados</label>
+                        <button type="button" onclick="regenerarSeccion('analisis')" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-white">Regenerar con IA</button>
+                    </div>
+                    <textarea id="edit-analisis" rows="7" class="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-sm text-slate-200 focus:border-emerald-400 focus:outline-none"></textarea>
+                </div>
+                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="font-semibold text-emerald-400">Conclusiones</label>
+                        <button type="button" onclick="regenerarSeccion('conclusiones')" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-white">Regenerar con IA</button>
+                    </div>
+                    <textarea id="edit-conclusiones" rows="5" class="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-sm text-slate-200 focus:border-emerald-400 focus:outline-none"></textarea>
+                </div>
+                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="font-semibold text-emerald-400">Referencias Bibliograficas (APA)</label>
+                    </div>
+                    <textarea id="edit-bibliografia" rows="4" class="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-xs text-slate-300 focus:border-emerald-400 focus:outline-none"></textarea>
+                </div>
+            </div>
+            <div class="pt-4 border-t border-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button type="button" onclick="descargarInforme('docx')" class="py-3 px-4 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition shadow">Descargar en Word (.docx)</button>
+                <button type="button" onclick="descargarInforme('pdf')" class="py-3 px-4 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg transition shadow">Descargar en PDF (.pdf)</button>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        let proyectoActualId = "";
+        document.getElementById("form-informe").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById("btn-generar");
+            const estado = document.getElementById("estado-carga");
+            btn.disabled = true; btn.classList.add("opacity-50"); estado.classList.remove("hidden");
+            const formData = new FormData(e.target);
+            try {
+                const resp = await fetch("/api/generar-borrador", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
+                if (!resp.ok) throw new Error("Error en el servidor al procesar el informe.");
+                const data = await resp.json();
+                const proy = data.proyecto;
+                proyectoActualId = proy.id;
+                document.getElementById("badge-proyecto").textContent = `ID: ${proy.id}`;
+                document.getElementById("edit-introduccion").value = proy.borrador.introduccion || "";
+                document.getElementById("edit-marco_teorico").value = proy.borrador.marco_teorico || "";
+                document.getElementById("edit-analisis").value = proy.borrador.analisis || "";
+                document.getElementById("edit-conclusiones").value = proy.borrador.conclusiones || "";
+                document.getElementById("edit-bibliografia").value = proy.borrador.bibliografia || "";
+                document.getElementById("seccion-editor").classList.remove("hidden");
+                document.getElementById("seccion-editor").scrollIntoView({ behavior: "smooth" });
+            } catch (err) { alert("Ocurrio un error: " + err.message); }
+            finally { btn.disabled = false; btn.classList.remove("opacity-50"); estado.classList.add("hidden"); }
+        });
+
+        async function regenerarSeccion(seccion) {
+            if (!proyectoActualId) return;
+            const instruccion = prompt(`Instruccion opcional para mejorar '${seccion}':`, "");
+            if (instruccion === null) return;
+            const textarea = document.getElementById(`edit-${seccion}`);
+            const textoPrevio = textarea.value;
+            textarea.value = "Regenerando seccion con Llama 3..."; textarea.disabled = true;
+            const formData = new FormData();
+            formData.append("proyecto_id", proyectoActualId); formData.append("seccion", seccion); formData.append("instruccion_extra", instruccion);
+            try {
+                const resp = await fetch("/api/regenerar-seccion", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
+                if (!resp.ok) throw new Error("No se pudo regenerar la seccion.");
+                const data = await resp.json();
+                textarea.value = data.texto;
+            } catch (err) { alert(err.message); textarea.value = textoPrevio; }
+            finally { textarea.disabled = false; }
+        }
+
+        async function descargarInforme(formato) {
+            if (!proyectoActualId) return;
+            const formData = new FormData();
+            formData.append("proyecto_id", proyectoActualId); formData.append("formato", formato);
+            formData.append("introduccion", document.getElementById("edit-introduccion").value);
+            formData.append("marco_teorico", document.getElementById("edit-marco_teorico").value);
+            formData.append("analisis", document.getElementById("edit-analisis").value);
+            formData.append("conclusiones", document.getElementById("edit-conclusiones").value);
+            formData.append("bibliografia", document.getElementById("edit-bibliografia").value);
+            try {
+                const resp = await fetch("/api/exportar", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
+                if (!resp.ok) throw new Error("Error al exportar el documento.");
+                const blob = await resp.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url; a.download = `Informe_${proyectoActualId}.${formato}`;
+                document.body.appendChild(a); a.click(); a.remove();
+                window.URL.revokeObjectURL(url);
+            } catch (err) { alert("Error en descarga: " + err.message); }
+        }
+    </script>
+</body>
+</html>
