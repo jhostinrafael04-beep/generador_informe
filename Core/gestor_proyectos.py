@@ -33,6 +33,9 @@ def crear_estructura_proyecto(tema: str, nombre_plantilla: str) -> dict:
         },
         "borrador": {
             "resumen": "",
+            "palabras_clave": "",
+            "abstract": "",
+            "keywords": "",
             "introduccion": "",
             "marco_teorico": "",
             "analisis": "",
