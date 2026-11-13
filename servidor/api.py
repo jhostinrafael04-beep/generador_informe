@@ -1,7 +1,9 @@
+import sys
+from pathlib import Path
+from typing import Optional
 from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from typing import Optional
 
 from core.configuracion import BASE_DIR, inicializar_entorno, validar_agente, registrar_evento
 from core.gestor_proyectos import guardar_archivo_subido, crear_estructura_proyecto
@@ -24,8 +26,13 @@ app = FastAPI(title="Servidor Local Generador de Informes")
 def al_iniciar():
     inicializar_entorno()
 
-carpeta_web = BASE_DIR / "cliente" / "web"
-carpeta_web.mkdir(parents=True, exist_ok=True)
+# Detecta la ruta de la interfaz web dentro del .exe o en modo desarrollo
+if getattr(sys, 'frozen', False):
+    carpeta_web = Path(sys._MEIPASS) / "cliente" / "web"
+else:
+    carpeta_web = BASE_DIR / "cliente" / "web"
+    carpeta_web.mkdir(parents=True, exist_ok=True)
+
 app.mount("/app", StaticFiles(directory=carpeta_web, html=True), name="web")
 
 def verificar_acceso(agente_id: str):
