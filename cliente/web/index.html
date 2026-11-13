@@ -216,6 +216,10 @@
                 window.URL.revokeObjectURL(url);
             } catch (err) { alert("Error: " + err.message); }
         }
+                fetch("/api/info-red").then(r => r.json()).then(d => {
+            document.querySelector(".badge").textContent = `Celular: ${d.url_celular}`;
+        }).catch(() => {});
+
     </script>
 </body>
 </html>
