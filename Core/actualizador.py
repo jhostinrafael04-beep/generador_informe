@@ -5,7 +5,7 @@ import requests
 from pathlib import Path
 from core.configuracion import BASE_DIR, PANAL_DIR, registrar_evento
 
-VERSION_ACTUAL = "1.0.1"
+VERSION_ACTUAL = "1.0.2"
 USUARIO_GITHUB = "TU_USUARIO_GITHUB"  # Cambia esto por tu usuario exacto de GitHub
 REPO_GITHUB = "programador"
 
