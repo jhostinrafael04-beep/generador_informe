@@ -2,7 +2,7 @@ fastapi
 uvicorn
 python-multipart
 requests
-easyocr
+rapidocr_onnxruntime
 docxtpl
 python-docx
 openpyxl
