@@ -32,6 +32,7 @@ def crear_estructura_proyecto(tema: str, nombre_plantilla: str) -> dict:
             "rutas_imagenes": []
         },
         "borrador": {
+            "resumen": "",
             "introduccion": "",
             "marco_teorico": "",
             "analisis": "",
