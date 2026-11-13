@@ -10,7 +10,7 @@ from core.gestor_proyectos import guardar_archivo_subido, crear_estructura_proye
 from servidor.sesiones import guardar_sesion, obtener_sesion, actualizar_seccion_sesion
 
 from ocr.extractor_texto import procesar_documentos_y_datos
-from ocr.easyocr import extraer_texto_imagen
+from ocr.lector_ocr import extraer_texto_imagen
 from vision.descripcion import procesar_fotos_laboratorio
 from generador.introduccion import redactar_introduccion
 from generador.marco_teorico import redactar_marco_teorico
