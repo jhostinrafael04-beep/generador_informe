@@ -1,9 +1,12 @@
-name: Compilar Ejecutable Windows
+name: Compilar y Publicar Ejecutable
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-exe:
@@ -12,6 +15,12 @@ jobs:
     steps:
     - name: Descargar codigo del repositorio
       uses: actions/checkout@v4
+
+    - name: Leer version desde version.json
+      id: leer_version
+      run: |
+        $ver = (Get-Content version.json | ConvertFrom-Json).version
+        echo "version=$ver" >> $env:GITHUB_OUTPUT
 
     - name: Configurar Python
       uses: actions/setup-python@v5
@@ -32,3 +41,10 @@ jobs:
       with:
         name: GeneradorInformes-Windows
         path: dist/GeneradorInformes.exe
+
+    - name: Publicar Release en GitHub para Auto-Actualizacion
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: v${{ steps.leer_version.outputs.version }}
+        name: Version ${{ steps.leer_version.outputs.version }}
+        files: dist/GeneradorInformes.exe
