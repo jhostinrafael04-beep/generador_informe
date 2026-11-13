@@ -2,12 +2,13 @@ import socket
 import requests
 import uvicorn
 from core.configuracion import inicializar_entorno, registrar_evento
+from core.actualizador import verificar_y_actualizar
 
 def obtener_ip_local() -> str:
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
+        ip = s.getsockname()
         s.close()
         return ip
     except Exception:
@@ -18,7 +19,7 @@ def verificar_ollama():
         r = requests.get("http://localhost:11434/api/tags", timeout=5)
         r.raise_for_status()
         modelos = [m["name"] for m in r.json().get("models", [])]
-        print(f"[OK] Ollama conectado. Modelos detectados: {', '.join(modelos)}")
+        print(f"[OK] Ollama conectado. Modelos disponibles: {', '.join(modelos)}")
         
         if not any("llama3" in m for m in modelos):
             print("[ADVERTENCIA] Falta 'llama3'. Ejecuta en tu PC: ollama pull llama3")
@@ -35,6 +36,7 @@ def iniciar_aplicacion():
     print("==========================================================")
     
     inicializar_entorno()
+    verificar_y_actualizar()
     verificar_ollama()
     
     ip_local = obtener_ip_local()
