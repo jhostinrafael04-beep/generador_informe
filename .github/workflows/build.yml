@@ -43,7 +43,7 @@ jobs:
         }
 
     - name: Generar el archivo .exe
-      run: pyinstaller --noconfirm --onefile --console --name "GeneradorInformes" --paths "." --add-data "cliente/web;cliente/web" --add-data "core;core" --add-data "servidor;servidor" --add-data "ocr;ocr" --add-data "vision;vision" --add-data "investigacion;investigacion" --add-data "generador;generador" --add-data "editor;editor" --add-data "exportacion;exportacion" --collect-all "fastapi" --collect-all "uvicorn" --collect-all "easyocr" --collect-all "docxtpl" --collect-all "pandas" --collect-all "openpyxl" --collect-all "pypdf" main.py
+      run: pyinstaller --noconfirm --onefile --console --name "GeneradorInformes" --paths "." --add-data "cliente/web;cliente/web" --add-data "core;core" --add-data "servidor;servidor" --add-data "ocr;ocr" --add-data "vision;vision" --add-data "investigacion;investigacion" --add-data "generador;generador" --add-data "editor;editor" --add-data "exportacion;exportacion" --collect-all "fastapi" --collect-all "uvicorn" --collect-all "rapidocr_onnxruntime" --collect-all "docxtpl" --collect-all "pandas" --collect-all "openpyxl" --collect-all "pypdf" main.py
 
     - name: Subir .exe como artefacto descargable
       uses: actions/upload-artifact@v4
