@@ -12,6 +12,7 @@ from servidor.sesiones import guardar_sesion, obtener_sesion, actualizar_seccion
 from ocr.extractor_texto import procesar_documentos_y_datos
 from ocr.lector_ocr import extraer_texto_imagen
 from vision.descripcion import procesar_fotos_laboratorio
+from generador.resumen import redactar_resumen_bilingue
 from generador.introduccion import redactar_introduccion
 from generador.marco_teorico import redactar_marco_teorico
 from generador.analisis import redactar_analisis
@@ -26,7 +27,6 @@ app = FastAPI(title="Servidor Local Generador de Informes")
 def al_iniciar():
     inicializar_entorno()
 
-# Detecta la ruta de la interfaz web dentro del .exe o en modo desarrollo
 if getattr(sys, 'frozen', False):
     carpeta_web = Path(sys._MEIPASS) / "cliente" / "web"
 else:
@@ -98,8 +98,13 @@ async def generar_borrador(
         desc_montajes
     )
     conclusiones = redactar_conclusiones(tema, texto_guia, analisis)
+    res_bilingue = redactar_resumen_bilingue(tema, texto_guia, analisis, conclusiones)
 
     proyecto["borrador"] = {
+        "resumen": res_bilingue["resumen"],
+        "palabras_clave": res_bilingue["palabras_clave"],
+        "abstract": res_bilingue["abstract"],
+        "keywords": res_bilingue["keywords"],
         "introduccion": intro,
         "marco_teorico": res_marco["marco_teorico"],
         "analisis": analisis,
@@ -134,6 +139,10 @@ async def regenerar_seccion(
 async def exportar_documento(
     proyecto_id: str = Form(...),
     formato: str = Form(...),
+    resumen: str = Form(...),
+    palabras_clave: str = Form(...),
+    abstract: str = Form(...),
+    keywords: str = Form(...),
     introduccion: str = Form(...),
     marco_teorico: str = Form(...),
     analisis: str = Form(...),
@@ -153,6 +162,10 @@ async def exportar_documento(
 
     contexto_final = {
         "tema": proyecto["tema"],
+        "resumen": resumen,
+        "palabras_clave": palabras_clave,
+        "abstract": abstract,
+        "keywords": keywords,
         "introduccion": introduccion,
         "marco_teorico": marco_teorico,
         "analisis": analisis,
