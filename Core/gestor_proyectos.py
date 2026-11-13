@@ -1,4 +1,3 @@
-# core/gestor_proyectos.py
 import shutil
 import uuid
 from pathlib import Path
@@ -6,7 +5,6 @@ from fastapi import UploadFile
 from core.configuracion import BASE_DIR, registrar_evento
 
 def guardar_archivo_subido(archivo: UploadFile, subcarpeta: str) -> Path:
-    """Guarda un archivo recibido desde el PC o celular en la carpeta correspondiente del PC."""
     destino_dir = BASE_DIR / "archivos" / subcarpeta
     destino_dir.mkdir(parents=True, exist_ok=True)
     
@@ -19,7 +17,6 @@ def guardar_archivo_subido(archivo: UploadFile, subcarpeta: str) -> Path:
     return ruta_destino
 
 def crear_estructura_proyecto(tema: str, nombre_plantilla: str) -> dict:
-    """Crea un diccionario base para gestionar el ciclo de vida de un informe."""
     proyecto_id = str(uuid.uuid4())[:8]
     registrar_evento("gestor_proyectos", f"Nuevo proyecto creado [{proyecto_id}]: {tema}")
     
