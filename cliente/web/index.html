@@ -99,6 +99,23 @@
                 <h2 style="margin:0;">2. Vista Previa y Edicion</h2>
                 <span id="badge-proyecto" class="badge">ID: ---</span>
             </div>
+
+            <div class="sec-box">
+                <div class="sec-head"><label>Resumen</label><button type="button" class="btn-sm" onclick="regenerarSeccion('resumen')">Regenerar</button></div>
+                <textarea id="edit-resumen" rows="4"></textarea>
+            </div>
+            <div class="sec-box">
+                <div class="sec-head"><label>Palabras clave</label></div>
+                <input type="text" id="edit-palabras_clave">
+            </div>
+            <div class="sec-box">
+                <div class="sec-head"><label>Abstract</label><button type="button" class="btn-sm" onclick="regenerarSeccion('abstract')">Regenerar</button></div>
+                <textarea id="edit-abstract" rows="4"></textarea>
+            </div>
+            <div class="sec-box">
+                <div class="sec-head"><label>Keywords</label></div>
+                <input type="text" id="edit-keywords">
+            </div>
             <div class="sec-box">
                 <div class="sec-head"><label>Introduccion</label><button type="button" class="btn-sm" onclick="regenerarSeccion('introduccion')">Regenerar</button></div>
                 <textarea id="edit-introduccion" rows="5"></textarea>
@@ -119,6 +136,7 @@
                 <div class="sec-head"><label>Referencias Bibliograficas (APA)</label></div>
                 <textarea id="edit-bibliografia" rows="4"></textarea>
             </div>
+
             <div class="grid">
                 <button type="button" class="btn btn-word" onclick="descargarInforme('docx')">Descargar Word (.docx)</button>
                 <button type="button" class="btn btn-pdf" onclick="descargarInforme('pdf')">Descargar PDF (.pdf)</button>
@@ -141,6 +159,10 @@
                 const proy = data.proyecto;
                 proyectoActualId = proy.id;
                 document.getElementById("badge-proyecto").textContent = `ID: ${proy.id}`;
+                document.getElementById("edit-resumen").value = proy.borrador.resumen || "";
+                document.getElementById("edit-palabras_clave").value = proy.borrador.palabras_clave || "";
+                document.getElementById("edit-abstract").value = proy.borrador.abstract || "";
+                document.getElementById("edit-keywords").value = proy.borrador.keywords || "";
                 document.getElementById("edit-introduccion").value = proy.borrador.introduccion || "";
                 document.getElementById("edit-marco_teorico").value = proy.borrador.marco_teorico || "";
                 document.getElementById("edit-analisis").value = proy.borrador.analisis || "";
@@ -154,26 +176,30 @@
 
         async function regenerarSeccion(seccion) {
             if (!proyectoActualId) return;
- const instruccion = prompt(`Instruccion opcional para mejorar '${seccion}':`, "");
+            const instruccion = prompt(`Instruccion opcional para mejorar '${seccion}':`, "");
             if (instruccion === null) return;
-            const textarea = document.getElementById(`edit-${seccion}`);
-            const textoPrevio = textarea.value;
-            textarea.value = "Regenerando con Llama 3..."; textarea.disabled = true;
+            const campo = document.getElementById(`edit-${seccion}`);
+            const textoPrevio = campo.value;
+            campo.value = "Regenerando con Llama 3..."; campo.disabled = true;
             const formData = new FormData();
             formData.append("proyecto_id", proyectoActualId); formData.append("seccion", seccion); formData.append("instruccion_extra", instruccion);
             try {
                 const resp = await fetch("/api/regenerar-seccion", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
                 if (!resp.ok) throw new Error("No se pudo regenerar.");
                 const data = await resp.json();
-                textarea.value = data.texto;
-            } catch (err) { alert(err.message); textarea.value = textoPrevio; }
-            finally { textarea.disabled = false; }
+                campo.value = data.texto;
+            } catch (err) { alert(err.message); campo.value = textoPrevio; }
+            finally { campo.disabled = false; }
         }
 
         async function descargarInforme(formato) {
             if (!proyectoActualId) return;
             const formData = new FormData();
             formData.append("proyecto_id", proyectoActualId); formData.append("formato", formato);
+            formData.append("resumen", document.getElementById("edit-resumen").value);
+            formData.append("palabras_clave", document.getElementById("edit-palabras_clave").value);
+            formData.append("abstract", document.getElementById("edit-abstract").value);
+            formData.append("keywords", document.getElementById("edit-keywords").value);
             formData.append("introduccion", document.getElementById("edit-introduccion").value);
             formData.append("marco_teorico", document.getElementById("edit-marco_teorico").value);
             formData.append("analisis", document.getElementById("edit-analisis").value);
