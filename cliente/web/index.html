@@ -4,111 +4,124 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Generador Local de Informes</title>
-    <script src="https://tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg: #0f172a; --card: #1e293b; --input: #0b1120;
+            --text: #f8fafc; --muted: #94a3b8; --accent: #10b981;
+            --accent-hover: #059669; --border: #334155;
+        }
+        * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+        body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; line-height: 1.5; }
+        .container { max-width: 800px; margin: 0 auto; }
+        header { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        h1 { margin: 0; font-size: 1.4rem; color: var(--accent); }
+        .sub { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
+        .badge { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; padding: 4px 12px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 24px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        h2 { margin: 0 0 16px; font-size: 1.1rem; color: #fff; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+        .field { margin-bottom: 16px; }
+        label { display: block; font-size: 0.85rem; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
+        input[type="text"], textarea { width: 100%; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 0.9rem; }
+        input[type="text"]:focus, textarea:focus { outline: none; border-color: var(--accent); }
+        input[type="file"] { width: 100%; background: var(--input); border: 1px dashed var(--border); border-radius: 8px; padding: 8px; color: var(--muted); font-size: 0.85rem; }
+        .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: 700; font-size: 0.95rem; cursor: pointer; transition: 0.2s; }
+        .btn-primary { background: var(--accent); color: #022c22; }
+        .btn-primary:hover { background: var(--accent-hover); color: #fff; }
+        .btn-word { background: #2563eb; color: #fff; }
+        .btn-pdf { background: #e11d48; color: #fff; }
+        .btn-sm { background: #334155; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
+        .sec-box { background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 16px; }
+        .sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .sec-head label { margin: 0; color: var(--accent); }
+        .hidden { display: none; }
+        .loading { text-align: center; padding: 16px; background: var(--input); border: 1px solid var(--accent); border-radius: 8px; margin-top: 16px; color: var(--accent); font-weight: 600; }
+    </style>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
-    <div class="max-w-4xl mx-auto p-4 sm:p-6">
-        <header class="border-b border-slate-700 pb-4 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+<body>
+    <div class="container">
+        <header>
             <div>
-                <h1 class="text-2xl font-bold text-emerald-400">Generador de Informes Lab</h1>
-                <p class="text-xs text-slate-400">IA 100% Local (Ollama Llama 3 + Moondream) | Red .panal/</p>
+                <h1>Generador de Informes Lab</h1>
+                <p class="sub">IA 100% Local (Llama 3 + Moondream) | Red .panal/</p>
             </div>
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-950 text-emerald-300 border border-emerald-700 w-fit">
-                Conectado al Servidor PC
-            </span>
+            <span class="badge">Servidor PC Activo</span>
         </header>
 
-        <section id="seccion-carga" class="bg-slate-800 rounded-xl p-5 shadow-lg border border-slate-700 mb-6">
-            <h2 class="text-lg font-semibold text-white mb-4">1. Datos y Archivos de la Practica</h2>
-            <form id="form-informe" class="space-y-4">
-                <div>
-                    <label class="block text-sm font-medium text-slate-300 mb-1">Tema o Titulo de la Practica *</label>
-                    <input type="text" id="tema" name="tema" required placeholder="Ej. Ley de Ohm y circuitos" class="w-full rounded-lg bg-slate-900 border border-slate-600 px-3 py-2 text-white focus:border-emerald-400 focus:outline-none">
+        <section class="card">
+            <h2>1. Datos y Archivos de la Practica</h2>
+            <form id="form-informe">
+                <div class="field">
+                    <label>Tema o Titulo de la Practica *</label>
+                    <input type="text" id="tema" name="tema" required placeholder="Ej. Ley de Ohm y circuitos en serie">
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-1">Plantilla Word (.docx) *</label>
-                        <input type="file" id="plantilla" name="plantilla" accept=".docx" required class="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-600 file:text-white">
+                <div class="grid">
+                    <div class="field">
+                        <label>Plantilla Word (.docx) *</label>
+                        <input type="file" id="plantilla" name="plantilla" accept=".docx" required>
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-1">Guia de Laboratorio (Opcional)</label>
-                        <input type="file" id="guia" name="guia" accept=".pdf,.docx,.txt" class="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white">
-                    </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-1">Fotos de Montajes (Camara/Galeria)</label>
-                        <input type="file" id="fotos_montajes" name="fotos_montajes" accept="image/*" multiple class="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-1">Fotos de Apuntes / Tablas (OCR)</label>
-                        <input type="file" id="fotos_apuntes" name="fotos_apuntes" accept="image/*" multiple class="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:text-white">
+                    <div class="field">
+                        <label>Guia de Laboratorio (Opcional)</label>
+                        <input type="file" id="guia" name="guia" accept=".pdf,.docx,.txt">
                     </div>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-1">Archivo de Datos (Excel / CSV)</label>
-                        <input type="file" id="datos_archivo" name="datos_archivo" accept=".xlsx,.xls,.csv" class="w-full text-sm text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white">
+                <div class="grid">
+                    <div class="field">
+                        <label>Fotos de Montajes (Camara/Galeria)</label>
+                        <input type="file" id="fotos_montajes" name="fotos_montajes" accept="image/*" multiple>
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-1">Notas o Valores Rapidos (Texto)</label>
-                        <textarea id="datos_texto_manual" name="datos_texto_manual" rows="2" placeholder="Ej. V1=5.02V, I1=0.15A..." class="w-full rounded-lg bg-slate-900 border border-slate-600 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none"></textarea>
+                    <div class="field">
+                        <label>Fotos de Apuntes / Tablas (OCR)</label>
+                        <input type="file" id="fotos_apuntes" name="fotos_apuntes" accept="image/*" multiple>
                     </div>
                 </div>
-                <button type="submit" id="btn-generar" class="w-full py-3 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg transition shadow-md">
-                    Procesar con IA Local y Generar Borrador
-                </button>
+                <div class="grid">
+                    <div class="field">
+                        <label>Archivo de Datos (Excel / CSV)</label>
+                        <input type="file" id="datos_archivo" name="datos_archivo" accept=".xlsx,.xls,.csv">
+                    </div>
+                    <div class="field">
+                        <label>Notas o Valores Rapidos</label>
+                        <textarea id="datos_texto_manual" name="datos_texto_manual" rows="2" placeholder="Ej. V1=5.02V, I1=0.15A..."></textarea>
+                    </div>
+                </div>
+                <button type="submit" id="btn-generar" class="btn btn-primary">Procesar con IA Local y Generar Borrador</button>
             </form>
-            <div id="estado-carga" class="hidden mt-4 p-4 rounded-lg bg-slate-900 border border-emerald-500/50 text-center">
-                <p class="text-emerald-400 font-medium animate-pulse">Procesando en tu PC (OCR, Moondream, Bibliografia y Llama 3)...</p>
-                <p class="text-xs text-slate-400 mt-1">Esto puede tardar entre 30 y 90 segundos.</p>
+            <div id="estado-carga" class="loading hidden">
+                Procesando en tu PC (OCR, Moondream, Bibliografia y Llama 3)...<br>
+                <small style="color: var(--muted); font-weight: normal;">Tarda entre 30 y 90 segundos.</small>
             </div>
         </section>
 
-        <section id="seccion-editor" class="hidden bg-slate-800 rounded-xl p-5 shadow-lg border border-slate-700 space-y-6">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-700 pb-3 gap-2">
-                <h2 class="text-lg font-semibold text-white">2. Vista Previa y Edicion del Borrador</h2>
-                <span id="badge-proyecto" class="text-xs bg-slate-700 text-slate-300 px-2.5 py-1 rounded">ID: ---</span>
+        <section id="seccion-editor" class="card hidden">
+            <div class="sec-head" style="margin-bottom: 16px;">
+                <h2 style="margin:0;">2. Vista Previa y Edicion</h2>
+                <span id="badge-proyecto" class="badge">ID: ---</span>
             </div>
-            <div class="space-y-5">
-                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
-                    <div class="flex justify-between items-center mb-2">
-                        <label class="font-semibold text-emerald-400">Introduccion</label>
-                        <button type="button" onclick="regenerarSeccion('introduccion')" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-white">Regenerar con IA</button>
-                    </div>
-                    <textarea id="edit-introduccion" rows="5" class="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-sm text-slate-200 focus:border-emerald-400 focus:outline-none"></textarea>
-                </div>
-                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
-                    <div class="flex justify-between items-center mb-2">
-                        <label class="font-semibold text-emerald-400">Marco Teorico (Con Citas Reales)</label>
-                        <button type="button" onclick="regenerarSeccion('marco_teorico')" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-white">Regenerar con IA</button>
-                    </div>
-                    <textarea id="edit-marco_teorico" rows="7" class="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-sm text-slate-200 focus:border-emerald-400 focus:outline-none"></textarea>
-                </div>
-                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
-                    <div class="flex justify-between items-center mb-2">
-                        <label class="font-semibold text-emerald-400">Analisis de Resultados</label>
-                        <button type="button" onclick="regenerarSeccion('analisis')" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-white">Regenerar con IA</button>
-                    </div>
-                    <textarea id="edit-analisis" rows="7" class="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-sm text-slate-200 focus:border-emerald-400 focus:outline-none"></textarea>
-                </div>
-                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
-                    <div class="flex justify-between items-center mb-2">
-                        <label class="font-semibold text-emerald-400">Conclusiones</label>
-                        <button type="button" onclick="regenerarSeccion('conclusiones')" class="text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1 rounded text-white">Regenerar con IA</button>
-                    </div>
-                    <textarea id="edit-conclusiones" rows="5" class="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-sm text-slate-200 focus:border-emerald-400 focus:outline-none"></textarea>
-                </div>
-                <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
-                    <div class="flex justify-between items-center mb-2">
-                        <label class="font-semibold text-emerald-400">Referencias Bibliograficas (APA)</label>
-                    </div>
-                    <textarea id="edit-bibliografia" rows="4" class="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-xs text-slate-300 focus:border-emerald-400 focus:outline-none"></textarea>
-                </div>
+            <div class="sec-box">
+                <div class="sec-head"><label>Introduccion</label><button type="button" class="btn-sm" onclick="regenerarSeccion('introduccion')">Regenerar</button></div>
+                <textarea id="edit-introduccion" rows="5"></textarea>
             </div>
-            <div class="pt-4 border-t border-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <button type="button" onclick="descargarInforme('docx')" class="py-3 px-4 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition shadow">Descargar en Word (.docx)</button>
-                <button type="button" onclick="descargarInforme('pdf')" class="py-3 px-4 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg transition shadow">Descargar en PDF (.pdf)</button>
+            <div class="sec-box">
+                <div class="sec-head"><label>Marco Teorico (Con Citas Reales)</label><button type="button" class="btn-sm" onclick="regenerarSeccion('marco_teorico')">Regenerar</button></div>
+                <textarea id="edit-marco_teorico" rows="7"></textarea>
+            </div>
+            <div class="sec-box">
+                <div class="sec-head"><label>Analisis de Resultados</label><button type="button" class="btn-sm" onclick="regenerarSeccion('analisis')">Regenerar</button></div>
+                <textarea id="edit-analisis" rows="7"></textarea>
+            </div>
+            <div class="sec-box">
+                <div class="sec-head"><label>Conclusiones</label><button type="button" class="btn-sm" onclick="regenerarSeccion('conclusiones')">Regenerar</button></div>
+                <textarea id="edit-conclusiones" rows="5"></textarea>
+            </div>
+            <div class="sec-box">
+                <div class="sec-head"><label>Referencias Bibliograficas (APA)</label></div>
+                <textarea id="edit-bibliografia" rows="4"></textarea>
+            </div>
+            <div class="grid">
+                <button type="button" class="btn btn-word" onclick="descargarInforme('docx')">Descargar Word (.docx)</button>
+                <button type="button" class="btn btn-pdf" onclick="descargarInforme('pdf')">Descargar PDF (.pdf)</button>
             </div>
         </section>
     </div>
@@ -119,11 +132,11 @@
             e.preventDefault();
             const btn = document.getElementById("btn-generar");
             const estado = document.getElementById("estado-carga");
-            btn.disabled = true; btn.classList.add("opacity-50"); estado.classList.remove("hidden");
+            btn.disabled = true; estado.classList.remove("hidden");
             const formData = new FormData(e.target);
             try {
                 const resp = await fetch("/api/generar-borrador", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
-                if (!resp.ok) throw new Error("Error en el servidor al procesar el informe.");
+                if (!resp.ok) throw new Error("Error en el servidor al procesar.");
                 const data = await resp.json();
                 const proy = data.proyecto;
                 proyectoActualId = proy.id;
@@ -135,22 +148,22 @@
                 document.getElementById("edit-bibliografia").value = proy.borrador.bibliografia || "";
                 document.getElementById("seccion-editor").classList.remove("hidden");
                 document.getElementById("seccion-editor").scrollIntoView({ behavior: "smooth" });
-            } catch (err) { alert("Ocurrio un error: " + err.message); }
-            finally { btn.disabled = false; btn.classList.remove("opacity-50"); estado.classList.add("hidden"); }
+            } catch (err) { alert("Error: " + err.message); }
+            finally { btn.disabled = false; estado.classList.add("hidden"); }
         });
 
         async function regenerarSeccion(seccion) {
             if (!proyectoActualId) return;
-            const instruccion = prompt(`Instruccion opcional para mejorar '${seccion}':`, "");
+ const instruccion = prompt(`Instruccion opcional para mejorar '${seccion}':`, "");
             if (instruccion === null) return;
             const textarea = document.getElementById(`edit-${seccion}`);
             const textoPrevio = textarea.value;
-            textarea.value = "Regenerando seccion con Llama 3..."; textarea.disabled = true;
+            textarea.value = "Regenerando con Llama 3..."; textarea.disabled = true;
             const formData = new FormData();
             formData.append("proyecto_id", proyectoActualId); formData.append("seccion", seccion); formData.append("instruccion_extra", instruccion);
             try {
                 const resp = await fetch("/api/regenerar-seccion", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
-                if (!resp.ok) throw new Error("No se pudo regenerar la seccion.");
+                if (!resp.ok) throw new Error("No se pudo regenerar.");
                 const data = await resp.json();
                 textarea.value = data.texto;
             } catch (err) { alert(err.message); textarea.value = textoPrevio; }
@@ -168,14 +181,14 @@
             formData.append("bibliografia", document.getElementById("edit-bibliografia").value);
             try {
                 const resp = await fetch("/api/exportar", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
-                if (!resp.ok) throw new Error("Error al exportar el documento.");
+                if (!resp.ok) throw new Error("Error al exportar.");
                 const blob = await resp.blob();
                 const url = window.URL.createObjectURL(blob);
                 const a = document.createElement("a");
                 a.href = url; a.download = `Informe_${proyectoActualId}.${formato}`;
                 document.body.appendChild(a); a.click(); a.remove();
                 window.URL.revokeObjectURL(url);
-            } catch (err) { alert("Error en descarga: " + err.message); }
+            } catch (err) { alert("Error: " + err.message); }
         }
     </script>
 </body>
