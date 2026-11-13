@@ -1,5 +1,3 @@
-
-# core/configuracion.py
 import os
 import sys
 import json
@@ -9,7 +7,6 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-# Detecta si corre como script Python o como ejecutable (.exe)
 if getattr(sys, 'frozen', False):
     BASE_DIR = Path(sys.executable).resolve().parent
 else:
@@ -55,7 +52,6 @@ ARCHIVOS_CONTROL = {
 }
 
 def proteger_archivo(ruta: Path, solo_lectura: bool = True):
-    """Aplica atributos de oculto y solo lectura según el sistema operativo."""
     sistema = platform.system()
     if sistema == "Windows":
         attr = "+H +R" if solo_lectura else "+H -R"
@@ -64,7 +60,6 @@ def proteger_archivo(ruta: Path, solo_lectura: bool = True):
         os.chmod(ruta, 0o444 if solo_lectura else 0o644)
 
 def inicializar_entorno():
-    """Crea las carpetas de archivos y protege el directorio .panal/."""
     for carpeta in CARPETAS_TRABAJO:
         carpeta.mkdir(parents=True, exist_ok=True)
 
@@ -81,10 +76,9 @@ def inicializar_entorno():
             if nombre_archivo != "historial.dat":
                 proteger_archivo(ruta, solo_lectura=True)
 
-    registrar_evento("sistema", "Validación de manifiestos .panal/ y carpetas completada.")
+    registrar_evento("sistema", "Validacion de manifiestos .panal/ completada.")
 
 def validar_agente(agente_id: str) -> bool:
-    """Verifica si una IA externa o cliente tiene permiso en .panal/permisos.dat."""
     ruta_permisos = PANAL_DIR / "permisos.dat"
     if not ruta_permisos.exists():
         return False
@@ -93,7 +87,6 @@ def validar_agente(agente_id: str) -> bool:
     return agente_id in datos.get("agentes_autorizados", [])
 
 def registrar_evento(actor: str, accion: str):
-    """Registra acciones en .panal/historial.dat en formato JSON."""
     ruta_historial = PANAL_DIR / "historial.dat"
     datos = {"eventos": []}
     if ruta_historial.exists():
