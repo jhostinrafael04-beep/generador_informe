@@ -4,18 +4,64 @@ import platform
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import threading
-import qrcode
 from pathlib import Path
 from typing import Optional
+
+import qrcode
+import requests
+
 from core.configuracion import BASE_DIR, PANAL_DIR
 
 RUTA_CONFIG_TUNEL = PANAL_DIR / "tunel.dat"
 _proceso_tunel: Optional[subprocess.Popen] = None
 _url_publica: Optional[str] = None
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def _es_ip_virtual_o_invalida(ip: str) -> bool:
+    if not ip or ip.startswith("127.") or ip.startswith("169.254."):
+        return True
+    if ip.startswith("192.168.56."):
+        return True
+    partes = ip.split(".")
+    if len(partes) == 4 and partes[0] == "100":
+        try:
+            segundo = int(partes[1])
+            if 64 <= segundo <= 127:
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+def obtener_ips_locales() -> list[str]:
+    candidatas: list[str] = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip_ruta = s.getsockname()[0]
+        s.close()
+        if ip_ruta and not _es_ip_virtual_o_invalida(ip_ruta):
+            candidatas.append(ip_ruta)
+    except Exception:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip and not _es_ip_virtual_o_invalida(ip) and ip not in candidatas:
+                candidatas.append(ip)
+    except Exception:
+        pass
+    candidatas.sort(key=lambda x: (0 if x.startswith("192.168.") else (1 if x.startswith("10.") else 2)))
+    return candidatas or ["127.0.0.1"]
+
+
+def obtener_ip_local() -> str:
+    return obtener_ips_locales()[0]
 
 
 def _ruta_recurso(nombre: str) -> Optional[Path]:
@@ -123,7 +169,7 @@ def asegurar_tailscale_serve(puerto: int = 8000):
 
 
 def instalar_y_activar_tailscale(puerto: int = 8000) -> dict:
-    url_existente = detectar_tailscale()
+    url_existente = detectar_tailscale(puerto)
     if url_existente:
         asegurar_tailscale_serve(puerto)
         return {"estado": "ok", "url": url_existente}
@@ -157,13 +203,12 @@ def instalar_y_activar_tailscale(puerto: int = 8000) -> dict:
         )
     except Exception:
         pass
-
     try:
         _run_quiet([binario, "serve", "--bg", str(puerto)], timeout=5)
     except Exception:
         pass
 
-    url = detectar_tailscale()
+    url = detectar_tailscale(puerto)
     if not url:
         return {
             "estado": "pendiente_login",
@@ -172,7 +217,7 @@ def instalar_y_activar_tailscale(puerto: int = 8000) -> dict:
     return {"estado": "ok", "url": url}
 
 
-def detectar_tailscale() -> Optional[str]:
+def detectar_tailscale(puerto: int = 8000) -> Optional[str]:
     binario = _buscar_tailscale()
     if not binario:
         return None
@@ -184,21 +229,61 @@ def detectar_tailscale() -> Optional[str]:
         if info.get("BackendState") != "Running":
             return None
         self_node = info.get("Self", {})
-        dns_name = (self_node.get("DNSName") or "").rstrip(".")
         ips = self_node.get("TailscaleIPs") or []
-        try:
-            serve_res = _run_quiet([binario, "serve", "status"], timeout=2)
-            if serve_res.returncode == 0 and dns_name and "https://" in serve_res.stdout:
-                return f"https://{dns_name}"
-        except Exception:
-            pass
+        ips_v4 = [ip for ip in ips if "." in str(ip)]
+        if ips_v4:
+            return f"http://{ips_v4[0]}:{puerto}"
+        dns_name = (self_node.get("DNSName") or "").rstrip(".")
         if dns_name:
-            return f"http://{dns_name}:8000"
-        if ips:
-            return f"http://{ips[0]}:8000"
+            return f"http://{dns_name}:{puerto}"
     except Exception:
         return None
     return None
+
+
+def _buscar_cloudflared() -> Optional[str]:
+    binario = shutil.which("cloudflared")
+    if binario:
+        return binario
+    nombre = "cloudflared.exe" if platform.system() == "Windows" else "cloudflared"
+    local_bin = PANAL_DIR / "bin" / nombre
+    if local_bin.exists():
+        return str(local_bin)
+    rec = _ruta_recurso(nombre)
+    if rec:
+        return str(rec)
+    return None
+
+
+def _asegurar_cloudflared() -> Optional[str]:
+    existente = _buscar_cloudflared()
+    if existente:
+        return existente
+    if platform.system() != "Windows":
+        return None
+    arch_raw = platform.machine().lower()
+    arch = "386" if ("386" in arch_raw or arch_raw == "x86") else "amd64"
+    url = f"https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-{arch}.exe"
+    carpeta_bin = PANAL_DIR / "bin"
+    carpeta_bin.mkdir(parents=True, exist_ok=True)
+    destino = carpeta_bin / "cloudflared.exe"
+    tmp = carpeta_bin / "cloudflared.exe.tmp"
+    try:
+        with requests.get(url, stream=True, timeout=120) as resp:
+            resp.raise_for_status()
+            with open(tmp, "wb") as f:
+                for chunk in resp.iter_content(chunk_size=1024 * 256):
+                    if chunk:
+                        f.write(chunk)
+        tmp.replace(destino)
+        return str(destino)
+    except Exception:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except Exception:
+                pass
+        return None
 
 
 def obtener_url_permanente() -> Optional[str]:
@@ -208,59 +293,85 @@ def obtener_url_permanente() -> Optional[str]:
     return detectar_tailscale()
 
 
+def obtener_url_nube() -> Optional[str]:
+    if _proceso_tunel is not None and _proceso_tunel.poll() is not None:
+        return None
+    return _url_publica
+
+
 def obtener_url_publica() -> Optional[str]:
-    return obtener_url_permanente() or _url_publica
+    return obtener_url_nube() or obtener_url_permanente()
 
 
 def iniciar_tunel_fijo_si_aplica() -> Optional[str]:
     global _proceso_tunel
     cfg = _leer_config_tunel()
     token = cfg.get("cloudflared_token", "").strip()
-    if not token or _proceso_tunel is not None:
-        return obtener_url_permanente()
-    binario = shutil.which("cloudflared")
+    if not token:
+        return cfg.get("url_fija") or None
+    if _proceso_tunel is not None and _proceso_tunel.poll() is None:
+        return cfg.get("url_fija") or None
+    binario = _asegurar_cloudflared()
     if not binario:
-        return obtener_url_permanente()
+        return cfg.get("url_fija") or None
     _proceso_tunel = subprocess.Popen(
-        [binario, "tunnel", "run", "--token", token],
+        [binario, "tunnel", "--no-autoupdate", "run", "--token", token],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         creationflags=_CREATE_NO_WINDOW,
     )
-    return obtener_url_permanente()
+    return cfg.get("url_fija") or None
 
 
-def iniciar_tunel_internet(puerto: int = 8000) -> Optional[str]:
+def iniciar_tunel_internet(puerto: int = 8000, forzar_nube: bool = False) -> Optional[str]:
     global _proceso_tunel, _url_publica
-    permanente = iniciar_tunel_fijo_si_aplica()
-    if permanente:
-        return permanente
-    if _url_publica:
+    if not forzar_nube:
+        permanente = iniciar_tunel_fijo_si_aplica() or obtener_url_permanente()
+        if permanente:
+            return permanente
+    else:
+        url_token = iniciar_tunel_fijo_si_aplica()
+        if url_token:
+            return url_token
+
+    if _proceso_tunel is not None and _proceso_tunel.poll() is None and _url_publica:
         return _url_publica
-    binario = shutil.which("cloudflared")
+
+    binario = _asegurar_cloudflared()
     if not binario:
         return None
+
+    _url_publica = None
     _proceso_tunel = subprocess.Popen(
-        [binario, "tunnel", "--url", f"http://localhost:{puerto}"],
+        [binario, "tunnel", "--no-autoupdate", "--url", f"http://localhost:{puerto}"],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
         creationflags=_CREATE_NO_WINDOW,
     )
 
+    listo = threading.Event()
+    proc = _proceso_tunel
+
     def _leer_salida():
         global _url_publica
-        if not _proceso_tunel or not _proceso_tunel.stdout:
+        if not proc or not proc.stdout:
+            listo.set()
             return
-        for linea in _proceso_tunel.stdout:
-            match = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", linea)
-            if match:
-                _url_publica = match.group(0)
-                break
+        try:
+            for linea in proc.stdout:
+                if not _url_publica:
+                    match = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", linea)
+                    if match:
+                        _url_publica = match.group(0)
+                        listo.set()
+        finally:
+            listo.set()
 
-    hilo = threading.Thread(target=_leer_salida, daemon=True)
-    hilo.start()
-    hilo.join(timeout=8)
+    threading.Thread(target=_leer_salida, daemon=True).start()
+    listo.wait(timeout=15)
     return _url_publica
 
 
