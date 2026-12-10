@@ -15,12 +15,6 @@ jobs:
     - name: Descargar codigo del repositorio
       uses: actions/checkout@v4
 
-    - name: Leer version desde version.json
-      id: leer_version
-      run: |
-        $ver = (Get-Content version.json | ConvertFrom-Json).version
-        echo "version=$ver" >> $env:GITHUB_OUTPUT
-
     - name: Configurar Python
       uses: actions/setup-python@v5
       with:
@@ -63,22 +57,97 @@ jobs:
           --collect-all "rapidocr_onnxruntime" `
           --collect-all "matplotlib" `
           --collect-all "webview" `
+          --collect-all "pythonnet" `
+          --collect-all "clr_loader" `
           --collect-all "fastapi" `
           --collect-all "docxtpl" `
           main.py
+        [System.IO.File]::WriteAllText("$PWD\dist\GeneradorInformes\GeneradorInformes.exe.config", '<?xml version="1.0" encoding="utf-8"?><configuration><runtime><loadFromRemoteSources enabled="true"/></runtime></configuration>')
 
     - name: Empaquetar carpeta en ZIP
       run: Compress-Archive -Path dist/GeneradorInformes/* -DestinationPath dist/GeneradorInformes-Windows.zip
 
-    - name: Subir artefacto descargable
+    - name: Subir artefacto Windows
       uses: actions/upload-artifact@v4
       with:
         name: GeneradorInformes-Windows
         path: dist/GeneradorInformes-Windows.zip
 
-    - name: Publicar Release en GitHub
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Descargar codigo del repositorio
+      uses: actions/checkout@v4
+
+    - name: Configurar Python para iconos y manifiesto
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Instalar Pillow
+      run: pip install pillow
+
+    - name: Configurar Node.js 20
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Configurar Java 17 (requerido por Capacitor Android)
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+
+    - name: Preparar proyecto Android con Capacitor
+      working-directory: movil_apk
+      run: |
+        python3 preparar_android.py --pre
+        npm install
+        npx cap add android
+        npx cap sync android
+        python3 preparar_android.py --post
+
+    - name: Compilar APK de Android
+      working-directory: movil_apk/android
+      run: |
+        chmod +x gradlew
+        ./gradlew assembleDebug --no-daemon
+        cp app/build/outputs/apk/debug/app-debug.apk ../LabMovil.apk
+
+    - name: Subir artefacto APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: LabMovil-APK
+        path: movil_apk/LabMovil.apk
+
+  release:
+    needs: [build-exe, build-apk]
+    runs-on: ubuntu-latest
+    steps:
+    - name: Descargar codigo del repositorio
+      uses: actions/checkout@v4
+
+    - name: Leer version desde version.json
+      id: leer_version
+      run: echo "version=$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')" >> "$GITHUB_OUTPUT"
+
+    - name: Descargar artefacto Windows
+      uses: actions/download-artifact@v4
+      with:
+        name: GeneradorInformes-Windows
+        path: release_assets
+
+    - name: Descargar artefacto APK
+      uses: actions/download-artifact@v4
+      with:
+        name: LabMovil-APK
+        path: release_assets
+
+    - name: Publicar Release en GitHub (EXE + APK)
       uses: softprops/action-gh-release@v2
       with:
         tag_name: v${{ steps.leer_version.outputs.version }}
         name: Version ${{ steps.leer_version.outputs.version }}
-        files: dist/GeneradorInformes-Windows.zip
+        files: |
+          release_assets/GeneradorInformes-Windows.zip
+          release_assets/LabMovil.apk
