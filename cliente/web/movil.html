@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="LabMovil">
+    <link rel="manifest" href="/app/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/app/apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="/app/icon-192.png">
+    <title>LabMovil - Enviar al PC</title>
+    <style>
+        :root {
+            --bg: #0f172a; --card: #1e293b; --input: #0b1120;
+            --text: #f8fafc; --muted: #94a3b8; --accent: #10b981;
+            --warn: #f59e0b; --border: #334155; --danger: #e11d48;
+        }
+        * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+        body { background: var(--bg); color: var(--text); margin: 0; padding: 14px; padding-bottom: 48px; }
+        .wrap { max-width: 520px; margin: 0 auto; }
+        header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px; }
+        h1 { margin: 0; font-size: 1.25rem; color: var(--accent); }
+        .sub { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); }
+        .pill { padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+        .pill-ok { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }
+        .pill-off { background: #78350f; color: #fde68a; border: 1px solid #d97706; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+        h2 { margin: 0 0 12px; font-size: 1rem; }
+        label { display: block; font-size: 0.82rem; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
+        input[type="text"], input[type="url"], select, textarea {
+            width: 100%; background: var(--input); border: 1px solid var(--border);
+            border-radius: 10px; padding: 11px 12px; color: #fff; font-size: 0.95rem; margin-bottom: 12px;
+        }
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+        .btn { width: 100%; padding: 13px 12px; border: none; border-radius: 10px; font-weight: 700; font-size: 0.92rem; cursor: pointer; text-align: center; display: inline-block; }
+        .btn-primary { background: var(--accent); color: #022c22; }
+        .btn-cam { background: #1d4ed8; color: #fff; }
+        .btn-notes { background: #0f766e; color: #fff; }
+        .btn-vid { background: #be123c; color: #fff; }
+        .btn-sec { background: #334155; color: #fff; }
+        .btn-install { background: #2563eb; color: #fff; padding: 8px 12px; font-size: 0.8rem; width: auto; }
+        .hidden { display: none !important; }
+        .queue-item { background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.84rem; }
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+        .modal-box { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; max-width: 360px; width: 100%; }
+        details summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; color: var(--accent); }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <header>
+            <div>
+                <h1>LabMovil</h1>
+                <p class="sub">Camara y evidencias directo a tu PC</p>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <button id="btn-instalar" type="button" class="btn btn-install hidden">Instalar App</button>
+                <span id="estado-red" class="pill pill-ok">En linea</span>
+            </div>
+        </header>
+
+        <section class="card">
+            <h2>Capturar y Enviar al PC</h2>
+            <label>Nombre de la practica (opcional)</label>
+            <input type="text" id="practica" placeholder="Ej. Ley de Ohm - Grupo 2">
+
+            <label>Nota o medicion rapida</label>
+            <textarea id="nota" rows="2" placeholder="Ej. Lectura multimetro 5.02 V, R=470 ohm..."></textarea>
+
+            <div class="btn-grid">
+                <label class="btn btn-cam" style="margin:0;">
+                    Foto Montaje
+                    <input type="file" accept="image/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'montaje')">
+                </label>
+                <label class="btn btn-notes" style="margin:0;">
+                    Foto Apuntes
+                    <input type="file" accept="image/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'apuntes')">
+                </label>
+                <label class="btn btn-vid" style="margin:0;">
+                    Grabar Video
+                    <input type="file" accept="video/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'video')">
+                </label>
+                <label class="btn btn-sec" style="margin:0;">
+                    Elegir Galeria
+                    <input type="file" accept="image/*,video/*" multiple class="hidden" onchange="procesarGaleria(this.files)">
+                </label>
+            </div>
+            <div id="feedback" style="font-size:0.84rem; color:var(--accent); min-height:20px;"></div>
+        </section>
+
+        <section id="card-cola" class="card hidden">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h2 style="margin:0;">Cola pendiente por enviar (<span id="cola-count">0</span>)</h2>
+                <button type="button" class="btn btn-primary" style="width:auto; padding:7px 12px; font-size:0.8rem;" onclick="sincronizarCola()">Sincronizar</button>
+            </div>
+            <div id="lista-cola"></div>
+        </section>
+
+        <section class="card">
+            <details id="panel-config">
+                <summary>Conexion permanente con tu PC</summary>
+                <div style="margin-top:12px;">
+                    <label>Direccion fija de tu PC (Tailscale / Dominio / Wi-Fi)</label>
+                    <input type="url" id="cfg-url" placeholder="https://tu-pc.tailXXXX.ts.net">
+                    <label>PIN de seguridad (6 digitos)</label>
+                    <input type="text" id="cfg-pin" inputmode="numeric" maxlength="10" placeholder="123456">
+                    <button type="button" class="btn btn-primary" onclick="guardarConexion()">Guardar y Probar Conexion</button>
+                </div>
+            </details>
+            <div id="info-conexion" style="margin-top:8px; font-size:0.78rem; color:var(--muted);"></div>
+        </section>
+    </div>
+
+    <div id="modal-ios" class="modal hidden">
+        <div class="modal-box">
+            <h2 style="margin-top:0;">Instalar en iPhone / iPad</h2>
+            <p style="font-size:0.88rem; color:#cbd5e1;">
+                1. Toca el boton <strong>Compartir</strong> en Safari.<br>
+                2. Selecciona <strong>Agregar a inicio</strong>.<br>
+                3. Quedara como app con acceso permanente a tu PC.
+            </p>
+            <button type="button" class="btn btn-sec" onclick="document.getElementById('modal-ios').classList.add('hidden')">Cerrar</button>
+        </div>
+    </div>
+
+    <script>
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("/app/sw.js").catch(() => {});
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        const urlOrigen = window.location.origin;
+
+        function cargarConfig() {
+            const pinUrl = params.get("pin");
+            if (pinUrl) localStorage.setItem("lab_pin", pinUrl);
+            if (!localStorage.getItem("lab_pc_url") && urlOrigen.startsWith("http")) {
+                localStorage.setItem("lab_pc_url", urlOrigen);
+            }
+            const urlGuardada = localStorage.getItem("lab_pc_url") || urlOrigen;
+            const pinGuardado = localStorage.getItem("lab_pin") || "";
+            document.getElementById("cfg-url").value = urlGuardada;
+            document.getElementById("cfg-pin").value = pinGuardado;
+            document.getElementById("info-conexion").textContent = `PC vinculado: ${urlGuardada}`;
+            if (!pinGuardado) document.getElementById("panel-config").open = true;
+        }
+
+        async function guardarConexion() {
+            const url = document.getElementById("cfg-url").value.trim().replace(/\/+$/, "");
+            const pin = document.getElementById("cfg-pin").value.trim();
+            localStorage.setItem("lab_pc_url", url);
+            localStorage.setItem("lab_pin", pin);
+            document.getElementById("info-conexion").textContent = `PC vinculado: ${url}`;
+            try {
+                const resp = await fetch(`${url}/api/movil/ping`, {
+                    headers: { "X-Agente-ID": "cliente-movil-local", "X-Pin-Acceso": pin }
+                });
+                const d = await resp.json();
+                if (!resp.ok) throw new Error(d.detail || "PIN rechazado");
+                document.getElementById("feedback").textContent = `Conectado al PC correctamente (${d.pendientes} en bandeja).`;
+                sincronizarCola();
+            } catch (err) {
+                document.getElementById("feedback").textContent = `Guardado. Aun sin conexion al PC (${err.message}).`;
+            }
+        }
+
+        function actualizarEstadoRed() {
+            const badge = document.getElementById("estado-red");
+            if (navigator.onLine) {
+                badge.textContent = "En linea";
+                badge.className = "pill pill-ok";
+                sincronizarCola();
+            } else {
+                badge.textContent = "Sin internet (Cola local)";
+                badge.className = "pill pill-off";
+            }
+        }
+        window.addEventListener("online", actualizarEstadoRed);
+        window.addEventListener("offline", actualizarEstadoRed);
+
+        let deferredPrompt = null;
+        const btnInstalar = document.getElementById("btn-instalar");
+        const esStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+        const esIOS = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
+
+        if (!esStandalone) {
+            if (esIOS) {
+                btnInstalar.classList.remove("hidden");
+                btnInstalar.onclick = () => document.getElementById("modal-ios").classList.remove("hidden");
+            }
+            window.addEventListener("beforeinstallprompt", (e) => {
+                e.preventDefault();
+                deferredPrompt = e;
+                btnInstalar.classList.remove("hidden");
+                btnInstalar.onclick = async () => {
+                    if (!deferredPrompt) return;
+                    deferredPrompt.prompt();
+                    const { outcome } = await deferredPrompt.userChoice;
+                    if (outcome === "accepted") btnInstalar.classList.add("hidden");
+                    deferredPrompt = null;
+                };
+            });
+        }
+
+        function abrirDB() {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open("labmovil_cola", 1);
+                req.onupgradeneeded = () => {
+                    if (!req.result.objectStoreNames.contains("pendientes")) {
+                        req.result.createObjectStore("pendientes", { keyPath: "id", autoIncrement: true });
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function guardarEnColaLocal(archivo, categoria, nota, practica) {
+            const db = await abrirDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction("pendientes", "readwrite");
+                tx.objectStore("pendientes").add({
+                    nombre: archivo.name,
+                    tipo: archivo.type,
+                    blob: archivo,
+                    categoria, nota, practica
+                });
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        async function obtenerColaLocal() {
+            const db = await abrirDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction("pendientes", "readonly");
+                const req = tx.objectStore("pendientes").getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function borrarDeColaLocal(id) {
+            const db = await abrirDB();
+            return new Promise((resolve) => {
+                const tx = db.transaction("pendientes", "readwrite");
+                tx.objectStore("pendientes").delete(id);
+                tx.oncomplete = () => resolve();
+            });
+        }
+
+        async function renderCola() {
+            const items = await obtenerColaLocal();
+            const card = document.getElementById("card-cola");
+            const lista = document.getElementById("lista-cola");
+            document.getElementById("cola-count").textContent = String(items.length);
+            if (!items.length) {
+                card.classList.add("hidden");
+                lista.innerHTML = "";
+                return;
+            }
+            card.classList.remove("hidden");
+            lista.innerHTML = items.map(it =>
+                `<div class="queue-item"><span>${it.nombre} (${it.categoria})</span><span style="color:var(--warn);">En espera</span></div>`
+            ).join("");
+        }
+
+        async function enviarArchivoAlPC(archivo, categoria, nota, practica) {
+            const baseUrl = (localStorage.getItem("lab_pc_url") || window.location.origin).replace(/\/+$/, "");
+            const pin = localStorage.getItem("lab_pin") || "";
+            const fd = new FormData();
+            fd.append("categoria", categoria);
+            fd.append("nota", nota);
+            fd.append("practica", practica);
+            fd.append("archivos", archivo, archivo.name);
+            const resp = await fetch(`${baseUrl}/api/movil/subir`, {
+                method: "POST",
+                headers: { "X-Agente-ID": "cliente-movil-local", "X-Pin-Acceso": pin },
+                body: fd
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.detail || "No se pudo subir al PC");
+            return data;
+        }
+
+        async function procesarSeleccion(files, categoria) {
+            if (!files || !files.length) return;
+            const nota = document.getElementById("nota").value.trim();
+            const practica = document.getElementById("practica").value.trim();
+            const fb = document.getElementById("feedback");
+
+            for (const f of files) {
+                fb.textContent = `Enviando ${f.name} al PC...`;
+                try {
+                    await enviarArchivoAlPC(f, categoria, nota, practica);
+                    fb.textContent = `Enviado al PC: ${f.name}`;
+                    document.getElementById("nota").value = "";
+                } catch (err) {
+                    await guardarEnColaLocal(f, categoria, nota, practica);
+                    fb.textContent = `PC no accesible ahora. Guardado en el celular para sincronizar luego (${err.message}).`;
+                }
+            }
+            renderCola();
+        }
+
+        function procesarGaleria(files) {
+            if (!files || !files.length) return;
+            for (const f of files) {
+                const cat = f.type.startsWith("video/") ? "video" : "montaje";
+                procesarSeleccion([f], cat);
+            }
+        }
+
+        async function sincronizarCola() {
+            const items = await obtenerColaLocal();
+            if (!items.length) return;
+            const fb = document.getElementById("feedback");
+            for (const it of items) {
+                try {
+                    const archivo = new File([it.blob], it.nombre, { type: it.tipo || "application/octet-stream" });
+                    await enviarArchivoAlPC(archivo, it.categoria, it.nota, it.practica);
+                    await borrarDeColaLocal(it.id);
+                    fb.textContent = `Sincronizado con el PC: ${it.nombre}`;
+                } catch {
+                    break;
+                }
+            }
+            renderCola();
+        }
+
+        cargarConfig();
+        renderCola();
+        actualizarEstadoRed();
+    </script>
+</body>
+</html>
