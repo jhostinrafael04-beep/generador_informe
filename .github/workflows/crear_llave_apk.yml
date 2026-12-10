@@ -3,10 +3,16 @@ name: Crear Llave Fija APK (1 sola vez)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   generar-llave:
     runs-on: ubuntu-latest
     steps:
+    - name: Descargar codigo del repositorio
+      uses: actions/checkout@v4
+
     - name: Configurar Java 17
       uses: actions/setup-java@v4
       with:
@@ -36,9 +42,12 @@ jobs:
           echo "$B64"
         } > llave_apk/INSTRUCCIONES_SECRETOS.txt
 
-    - name: Subir llave temporal (se borra en 1 dia)
-      uses: actions/upload-artifact@v4
+    - name: Guardar llave en Borrador de Release (sin usar Artifacts)
+      uses: softprops/action-gh-release@v2
       with:
-        name: llave-firma-apk
-        path: llave_apk/
-        retention-days: 1
+        tag_name: temp-llave-apk
+        name: Borrador Temporal Llave APK (borrar luego)
+        draft: true
+        files: |
+          llave_apk/labmovil.jks
+          llave_apk/INSTRUCCIONES_SECRETOS.txt
