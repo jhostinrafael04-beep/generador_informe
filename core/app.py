@@ -14,7 +14,11 @@ if sys.stderr is None:
     sys.stderr = open(os.devnull, "w")
 
 from core.configuracion import inicializar_entorno, registrar_evento
-from core.actualizador import verificar_y_actualizar
+from core.actualizador import (
+    consultar_actualizacion,
+    instalar_actualizacion_github,
+    verificar_y_actualizar,
+)
 from core.tunel import (
     asegurar_tailscale_serve,
     guardar_config_conexion,
@@ -103,6 +107,16 @@ def activar_tunel():
     }
 
 
+@app.get("/api/actualizacion/estado")
+def api_estado_actualizacion():
+    return consultar_actualizacion()
+
+
+@app.post("/api/actualizacion/instalar")
+def api_instalar_actualizacion():
+    return instalar_actualizacion_github()
+
+
 def iniciar_servidor():
     uvicorn.run(app, host="0.0.0.0", port=8000, log_config=None)
 
@@ -132,7 +146,7 @@ def iniciar_aplicacion():
         url=url_local,
         width=1140,
         height=860,
-        min_size=(400, 600)
+        min_size=(400, 600),
     )
     webview.start()
 
