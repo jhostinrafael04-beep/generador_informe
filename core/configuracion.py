@@ -25,8 +25,8 @@ ARCHIVOS_CONTROL = {
     "identidad.dat": {
         "agente_id": "generador-informes-lab-v1",
         "nombre": "Generador de Informes de Laboratorio",
-        "modelo_principal": "llama3",
-        "modelo_vision": "moondream",
+        "modelo_principal": "Qwen2.5-3B-Instruct-GGUF",
+        "modelo_vision": "RapidOCR + OpenCV",
         "rol": "redaccion_cientifica_y_documentos",
         "creado_en": datetime.now().isoformat()
     },
@@ -51,6 +51,7 @@ ARCHIVOS_CONTROL = {
     }
 }
 
+
 def proteger_archivo(ruta: Path, solo_lectura: bool = True):
     sistema = platform.system()
     if sistema == "Windows":
@@ -59,15 +60,14 @@ def proteger_archivo(ruta: Path, solo_lectura: bool = True):
     else:
         os.chmod(ruta, 0o444 if solo_lectura else 0o644)
 
+
 def inicializar_entorno():
     for carpeta in CARPETAS_TRABAJO:
         carpeta.mkdir(parents=True, exist_ok=True)
-
     if not PANAL_DIR.exists():
         PANAL_DIR.mkdir(parents=True)
         if platform.system() == "Windows":
             subprocess.run(["attrib", "+H", str(PANAL_DIR)], check=False)
-
     for nombre_archivo, contenido_default in ARCHIVOS_CONTROL.items():
         ruta = PANAL_DIR / nombre_archivo
         if not ruta.exists():
@@ -75,8 +75,8 @@ def inicializar_entorno():
                 json.dump(contenido_default, f, indent=4, ensure_ascii=False)
             if nombre_archivo != "historial.dat":
                 proteger_archivo(ruta, solo_lectura=True)
-
     registrar_evento("sistema", "Validacion de manifiestos .panal/ completada.")
+
 
 def validar_agente(agente_id: str) -> bool:
     ruta_permisos = PANAL_DIR / "permisos.dat"
@@ -85,6 +85,7 @@ def validar_agente(agente_id: str) -> bool:
     with open(ruta_permisos, "r", encoding="utf-8") as f:
         datos = json.load(f)
     return agente_id in datos.get("agentes_autorizados", [])
+
 
 def registrar_evento(actor: str, accion: str):
     ruta_historial = PANAL_DIR / "historial.dat"
@@ -95,12 +96,10 @@ def registrar_evento(actor: str, accion: str):
                 datos = json.load(f)
         except json.JSONDecodeError:
             datos = {"eventos": []}
-    
     datos["eventos"].append({
         "timestamp": datetime.now().isoformat(),
         "actor": actor,
         "accion": accion
     })
-  
     with open(ruta_historial, "w", encoding="utf-8") as f:
         json.dump(datos, f, indent=4, ensure_ascii=False)
