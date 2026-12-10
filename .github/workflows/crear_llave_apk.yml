@@ -1,0 +1,44 @@
+name: Crear Llave Fija APK (1 sola vez)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  generar-llave:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Configurar Java 17
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+
+    - name: Generar keystore permanente de LabMovil
+      run: |
+        mkdir -p llave_apk
+        PASS=$(python3 -c "import secrets, string; abc=string.ascii_letters+string.digits; print(''.join(secrets.choice(abc) for _ in range(20)))")
+        keytool -genkeypair -noprompt -v \
+          -keystore llave_apk/labmovil.jks \
+          -alias labmovil \
+          -keyalg RSA -keysize 2048 -validity 10000 \
+          -storepass "$PASS" -keypass "$PASS" \
+          -dname "CN=LabMovil, OU=Personal, O=LabInformes, L=Local, ST=Local, C=ES"
+        B64=$(base64 -w 0 llave_apk/labmovil.jks)
+        {
+          echo "=== CREA ESTOS 2 SECRETOS EN GITHUB (Settings -> Secrets and variables -> Actions) ==="
+          echo ""
+          echo "1) Nombre: ANDROID_KEYSTORE_PASS"
+          echo "Valor:"
+          echo "$PASS"
+          echo ""
+          echo "2) Nombre: ANDROID_KEYSTORE_BASE64"
+          echo "Valor:"
+          echo "$B64"
+        } > llave_apk/INSTRUCCIONES_SECRETOS.txt
+
+    - name: Subir llave temporal (se borra en 1 dia)
+      uses: actions/upload-artifact@v4
+      with:
+        name: llave-firma-apk
+        path: llave_apk/
+        retention-days: 1
