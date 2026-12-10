@@ -1,5 +1,6 @@
 import shutil
 import sys
+import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -31,6 +32,15 @@ def preparar_www():
         src = web_origen / extra
         if src.exists():
             shutil.copy2(src, www_dir / extra)
+
+    try:
+        urllib.request.urlretrieve(
+            "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js",
+            www_dir / "jsQR.min.js",
+        )
+        print("[APK] Lector QR offline (jsQR.min.js) descargado.")
+    except Exception as e:
+        print(f"[APK] Aviso descargando jsQR.min.js: {e}")
 
     (www_dir / "icon-192.png").write_bytes(generar_icono_png(192, maskable=False))
     (www_dir / "icon-512.png").write_bytes(generar_icono_png(512, maskable=False))
