@@ -8,9 +8,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="LabMovil">
-    <link rel="manifest" href="/app/manifest.webmanifest">
-    <link rel="apple-touch-icon" href="/app/apple-touch-icon.png">
-    <link rel="icon" type="image/png" href="/app/icon-192.png">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="./icon-192.png">
     <title>LabMovil - Enviar al PC</title>
     <style>
         :root {
@@ -24,7 +24,7 @@
         header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px; }
         h1 { margin: 0; font-size: 1.25rem; color: var(--accent); }
         .sub { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); }
-        .pill { padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+        .pill { padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
         .pill-ok { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }
         .pill-off { background: #78350f; color: #fde68a; border: 1px solid #d97706; }
         .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
@@ -47,6 +47,7 @@
         .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
         .modal-box { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; max-width: 360px; width: 100%; }
         details summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; color: var(--accent); }
+        .hint { font-size: 0.76rem; color: var(--muted); margin: -6px 0 12px; line-height: 1.35; }
     </style>
 </head>
 <body>
@@ -66,28 +67,25 @@
             <h2>Capturar y Enviar al PC</h2>
             <label>Nombre de la practica (opcional)</label>
             <input type="text" id="practica" placeholder="Ej. Ley de Ohm - Grupo 2">
-
             <label>Nota o medicion rapida</label>
             <textarea id="nota" rows="2" placeholder="Ej. Lectura multimetro 5.02 V, R=470 ohm..."></textarea>
 
             <div class="btn-grid">
-                <label class="btn btn-cam" style="margin:0;">
-                    Foto Montaje
-                    <input type="file" accept="image/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'montaje')">
-                </label>
-                <label class="btn btn-notes" style="margin:0;">
-                    Foto Apuntes
-                    <input type="file" accept="image/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'apuntes')">
-                </label>
+                <button type="button" class="btn btn-cam" onclick="tomarFoto('montaje')">Foto Montaje</button>
+                <button type="button" class="btn btn-notes" onclick="tomarFoto('apuntes')">Foto Apuntes</button>
                 <label class="btn btn-vid" style="margin:0;">
                     Grabar Video
-                    <input type="file" accept="video/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'video')">
+                    <input type="file" accept="video/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'video'); this.value='';">
                 </label>
                 <label class="btn btn-sec" style="margin:0;">
                     Elegir Galeria
-                    <input type="file" accept="image/*,video/*" multiple class="hidden" onchange="procesarGaleria(this.files)">
+                    <input type="file" accept="image/*,video/*" multiple class="hidden" onchange="procesarGaleria(this.files); this.value='';">
                 </label>
             </div>
+
+            <input id="input-foto-montaje" type="file" accept="image/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'montaje'); this.value='';">
+            <input id="input-foto-apuntes" type="file" accept="image/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'apuntes'); this.value='';">
+
             <div id="feedback" style="font-size:0.84rem; color:var(--accent); min-height:20px;"></div>
         </section>
 
@@ -101,12 +99,18 @@
 
         <section class="card">
             <details id="panel-config">
-                <summary>Conexion permanente con tu PC</summary>
+                <summary>Vincular con tu PC</summary>
                 <div style="margin-top:12px;">
-                    <label>Direccion fija de tu PC (Tailscale / Dominio / Wi-Fi)</label>
-                    <input type="url" id="cfg-url" placeholder="https://tu-pc.tailXXXX.ts.net">
+                    <label>Pega aqui el enlace copiado desde tu PC (opcional)</label>
+                    <input type="text" id="cfg-enlace-completo" placeholder="Ej. http://192.168.1.15:8000/app/movil.html?pin=123456" oninput="autocompletarDesdeEnlace(this.value)">
+                    <p class="hint">Si pegas el enlace o QR de tu PC, se llenaran automaticamente la direccion y el PIN.</p>
+
+                    <label>Direccion de tu PC (Wi-Fi o Tailscale)</label>
+                    <input type="url" id="cfg-url" placeholder="https://tu-pc.tailXXXX.ts.net o http://192.168.x.x:8000" oninput="autocompletarDesdeEnlace(this.value, true)">
+
                     <label>PIN de seguridad (6 digitos)</label>
                     <input type="text" id="cfg-pin" inputmode="numeric" maxlength="10" placeholder="123456">
+
                     <button type="button" class="btn btn-primary" onclick="guardarConexion()">Guardar y Probar Conexion</button>
                 </div>
             </details>
@@ -127,43 +131,129 @@
     </div>
 
     <script>
-        if ("serviceWorker" in navigator) {
+        const esCapacitorNativo = Boolean(
+            window.Capacitor &&
+            (typeof window.Capacitor.isNativePlatform !== "function" || window.Capacitor.isNativePlatform())
+        );
+
+        if ("serviceWorker" in navigator && !esCapacitorNativo) {
             navigator.serviceWorker.register("/app/sw.js").catch(() => {});
         }
 
         const params = new URLSearchParams(window.location.search);
         const urlOrigen = window.location.origin;
 
+        function esOrigenLocalApp(url) {
+            if (!url) return true;
+            const u = url.toLowerCase();
+            return (
+                u.startsWith("capacitor://") ||
+                u.startsWith("file://") ||
+                u.includes("://localhost") ||
+                u.includes("://127.0.0.1")
+            );
+        }
+
+        function limpiarUrlBase(raw) {
+            const txt = (raw || "").trim();
+            if (!txt) return { url: "", pin: "" };
+            try {
+                const parsed = new URL(txt.includes("://") ? txt : `http://${txt}`);
+                return {
+                    url: parsed.origin.replace(/\/+$/, ""),
+                    pin: parsed.searchParams.get("pin") || ""
+                };
+            } catch {
+                return { url: txt.replace(/\/+$/, ""), pin: "" };
+            }
+        }
+
+        function autocompletarDesdeEnlace(valor, desdeCampoUrl = false) {
+            const { url, pin } = limpiarUrlBase(valor);
+            if (!url || esOrigenLocalApp(url)) return;
+            if (!desdeCampoUrl || valor.includes("/app/") || valor.includes("pin=")) {
+                document.getElementById("cfg-url").value = url;
+            }
+            if (pin) {
+                document.getElementById("cfg-pin").value = pin;
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function obtenerUrlBaseActual() {
+            const guardada = (localStorage.getItem("lab_pc_url") || "").trim().replace(/\/+$/, "");
+            if (guardada && !esOrigenLocalApp(guardada)) return guardada;
+            if (!esCapacitorNativo && urlOrigen.startsWith("http") && !esOrigenLocalApp(urlOrigen)) {
+                return urlOrigen.replace(/\/+$/, "");
+            }
+            return "";
+        }
+
         function cargarConfig() {
             const pinUrl = params.get("pin");
             if (pinUrl) localStorage.setItem("lab_pin", pinUrl);
-            if (!localStorage.getItem("lab_pc_url") && urlOrigen.startsWith("http")) {
-                localStorage.setItem("lab_pc_url", urlOrigen);
+
+            if (!localStorage.getItem("lab_pc_url") && urlOrigen.startsWith("http") && !esOrigenLocalApp(urlOrigen)) {
+                localStorage.setItem("lab_pc_url", urlOrigen.replace(/\/+$/, ""));
             }
-            const urlGuardada = localStorage.getItem("lab_pc_url") || urlOrigen;
+
+            const urlGuardada = obtenerUrlBaseActual();
             const pinGuardado = localStorage.getItem("lab_pin") || "";
+
             document.getElementById("cfg-url").value = urlGuardada;
             document.getElementById("cfg-pin").value = pinGuardado;
-            document.getElementById("info-conexion").textContent = `PC vinculado: ${urlGuardada}`;
-            if (!pinGuardado) document.getElementById("panel-config").open = true;
+            document.getElementById("info-conexion").textContent = urlGuardada
+                ? `PC vinculado: ${urlGuardada}`
+                : "Aun no has vinculado tu PC. Pega abajo el enlace o la IP de tu PC.";
+
+            if (!urlGuardada || !pinGuardado) {
+                document.getElementById("panel-config").open = true;
+            }
         }
 
         async function guardarConexion() {
-            const url = document.getElementById("cfg-url").value.trim().replace(/\/+$/, "");
-            const pin = document.getElementById("cfg-pin").value.trim();
+            const enlaceCompleto = document.getElementById("cfg-enlace-completo").value.trim();
+            if (enlaceCompleto) autocompletarDesdeEnlace(enlaceCompleto);
+
+            const { url, pin: pinDetectado } = limpiarUrlBase(document.getElementById("cfg-url").value);
+            const pinInput = document.getElementById("cfg-pin").value.trim();
+            const pin = pinInput || pinDetectado;
+
+            if (!url || esOrigenLocalApp(url)) {
+                document.getElementById("feedback").textContent = "Ingresa la direccion real de tu PC (ej. http://192.168.x.x:8000 o https://...ts.net).";
+                return;
+            }
+
+            document.getElementById("cfg-url").value = url;
+            document.getElementById("cfg-pin").value = pin;
             localStorage.setItem("lab_pc_url", url);
             localStorage.setItem("lab_pin", pin);
             document.getElementById("info-conexion").textContent = `PC vinculado: ${url}`;
+
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 8000);
             try {
                 const resp = await fetch(`${url}/api/movil/ping`, {
-                    headers: { "X-Agente-ID": "cliente-movil-local", "X-Pin-Acceso": pin }
+                    headers: { "X-Agente-ID": "cliente-movil-local", "X-Pin-Acceso": pin },
+                    signal: ctrl.signal
                 });
                 const d = await resp.json();
                 if (!resp.ok) throw new Error(d.detail || "PIN rechazado");
                 document.getElementById("feedback").textContent = `Conectado al PC correctamente (${d.pendientes} en bandeja).`;
+                document.getElementById("panel-config").open = false;
                 sincronizarCola();
             } catch (err) {
-                document.getElementById("feedback").textContent = `Guardado. Aun sin conexion al PC (${err.message}).`;
+                const msg = err.name === "AbortError" ? "Tiempo de espera agotado" : err.message;
+                document.getElementById("feedback").textContent = `Guardado. Aun sin conexion al PC (${msg}).`;
+            } finally {
+                clearTimeout(timer);
             }
         }
 
@@ -185,8 +275,7 @@
         const btnInstalar = document.getElementById("btn-instalar");
         const esStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
         const esIOS = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
-
-        if (!esStandalone) {
+        if (!esStandalone && !esCapacitorNativo) {
             if (esIOS) {
                 btnInstalar.classList.remove("hidden");
                 btnInstalar.onclick = () => document.getElementById("modal-ios").classList.remove("hidden");
@@ -203,6 +292,34 @@
                     deferredPrompt = null;
                 };
             });
+        }
+
+        async function tomarFoto(categoria) {
+            const camPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Camera;
+            if (esCapacitorNativo && camPlugin) {
+                try {
+                    const foto = await camPlugin.getPhoto({
+                        quality: 90,
+                        allowEditing: false,
+                        resultType: "uri",
+                        source: "CAMERA"
+                    });
+                    if (!foto || !foto.webPath) return;
+                    const resp = await fetch(foto.webPath);
+                    const blob = await resp.blob();
+                    const ext = (foto.format || "jpeg").toLowerCase();
+                    const archivo = new File([blob], `${categoria}_${Date.now()}.${ext}`, {
+                        type: blob.type || `image/${ext}`
+                    });
+                    await procesarSeleccion([archivo], categoria);
+                    return;
+                } catch (err) {
+                    const txt = String((err && err.message) || err || "").toLowerCase();
+                    if (txt.includes("cancel")) return;
+                }
+            }
+            const inputId = categoria === "apuntes" ? "input-foto-apuntes" : "input-foto-montaje";
+            document.getElementById(inputId).click();
         }
 
         function abrirDB() {
@@ -226,7 +343,9 @@
                     nombre: archivo.name,
                     tipo: archivo.type,
                     blob: archivo,
-                    categoria, nota, practica
+                    categoria,
+                    nota,
+                    practica
                 });
                 tx.oncomplete = () => resolve();
                 tx.onerror = () => reject(tx.error);
@@ -264,26 +383,37 @@
             }
             card.classList.remove("hidden");
             lista.innerHTML = items.map(it =>
-                `<div class="queue-item"><span>${it.nombre} (${it.categoria})</span><span style="color:var(--warn);">En espera</span></div>`
+                `<div class="queue-item"><span>${escapeHtml(it.nombre)} (${escapeHtml(it.categoria)})</span><span style="color:var(--warn);">En espera</span></div>`
             ).join("");
         }
 
         async function enviarArchivoAlPC(archivo, categoria, nota, practica) {
-            const baseUrl = (localStorage.getItem("lab_pc_url") || window.location.origin).replace(/\/+$/, "");
+            const baseUrl = obtenerUrlBaseActual();
+            if (!baseUrl) {
+                throw new Error("Falta vincular la direccion del PC");
+            }
             const pin = localStorage.getItem("lab_pin") || "";
             const fd = new FormData();
             fd.append("categoria", categoria);
             fd.append("nota", nota);
             fd.append("practica", practica);
             fd.append("archivos", archivo, archivo.name);
-            const resp = await fetch(`${baseUrl}/api/movil/subir`, {
-                method: "POST",
-                headers: { "X-Agente-ID": "cliente-movil-local", "X-Pin-Acceso": pin },
-                body: fd
-            });
-            const data = await resp.json();
-            if (!resp.ok) throw new Error(data.detail || "No se pudo subir al PC");
-            return data;
+
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 45000);
+            try {
+                const resp = await fetch(`${baseUrl}/api/movil/subir`, {
+                    method: "POST",
+                    headers: { "X-Agente-ID": "cliente-movil-local", "X-Pin-Acceso": pin },
+                    body: fd,
+                    signal: ctrl.signal
+                });
+                const data = await resp.json();
+                if (!resp.ok) throw new Error(data.detail || "No se pudo subir al PC");
+                return data;
+            } finally {
+                clearTimeout(timer);
+            }
         }
 
         async function procesarSeleccion(files, categoria) {
@@ -291,7 +421,6 @@
             const nota = document.getElementById("nota").value.trim();
             const practica = document.getElementById("practica").value.trim();
             const fb = document.getElementById("feedback");
-
             for (const f of files) {
                 fb.textContent = `Enviando ${f.name} al PC...`;
                 try {
@@ -299,8 +428,9 @@
                     fb.textContent = `Enviado al PC: ${f.name}`;
                     document.getElementById("nota").value = "";
                 } catch (err) {
+                    const msg = err.name === "AbortError" ? "Tiempo de espera agotado" : err.message;
                     await guardarEnColaLocal(f, categoria, nota, practica);
-                    fb.textContent = `PC no accesible ahora. Guardado en el celular para sincronizar luego (${err.message}).`;
+                    fb.textContent = `PC no accesible ahora. Guardado en el celular para sincronizar luego (${msg}).`;
                 }
             }
             renderCola();
@@ -316,7 +446,7 @@
 
         async function sincronizarCola() {
             const items = await obtenerColaLocal();
-            if (!items.length) return;
+            if (!items.length || !obtenerUrlBaseActual()) return;
             const fb = document.getElementById("feedback");
             for (const it of items) {
                 try {
