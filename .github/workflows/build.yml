@@ -38,11 +38,17 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
-        pip install pyinstaller
+        pip install pyinstaller pillow
+
+    - name: Generar logo .ico de la aplicacion si no existe
+      run: |
+        if (-not (Test-Path "recursos\icono.ico")) {
+          python -c "import io; from PIL import Image; from servidor.iconos import generar_icono_png; img = Image.open(io.BytesIO(generar_icono_png(256, False))); img.save('recursos/icono.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+        }
 
     - name: Compilar aplicacion Windows (--onedir)
       run: |
-        pyinstaller --noconfirm --onedir --noconsole --name "GeneradorInformes" --paths "." `
+        pyinstaller --noconfirm --onedir --noconsole --name "GeneradorInformes" --icon "recursos/icono.ico" --paths "." `
           --add-data "cliente/web;cliente/web" `
           --add-data "core;core" `
           --add-data "servidor;servidor" `
@@ -53,6 +59,7 @@ jobs:
           --add-data "editor;editor" `
           --add-data "exportacion;exportacion" `
           --add-data "recursos;recursos" `
+          --add-data "version.json;." `
           --collect-all "llama_cpp" `
           --collect-all "rapidocr_onnxruntime" `
           --collect-all "matplotlib" `
