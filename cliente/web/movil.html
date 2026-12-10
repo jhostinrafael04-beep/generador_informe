@@ -28,6 +28,7 @@
         .pill { padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
         .pill-ok { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }
         .pill-off { background: #78350f; color: #fde68a; border: 1px solid #d97706; }
+        .pill-ver { background: #1e293b; color: #cbd5e1; border: 1px solid #475569; }
         .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
         h2 { margin: 0 0 12px; font-size: 1rem; }
         label { display: block; font-size: 0.82rem; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
@@ -59,11 +60,17 @@
                 <h1>LabMovil</h1>
                 <p class="sub">Camara y evidencias directo a tu PC</p>
             </div>
-            <div style="display:flex; gap:8px; align-items:center;">
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+                <span id="badge-version-movil" class="pill pill-ver">v---</span>
                 <button id="btn-instalar" type="button" class="btn btn-install hidden">Instalar App</button>
                 <span id="estado-red" class="pill pill-ok">En linea</span>
             </div>
         </header>
+
+        <section id="banner-update-movil" class="card hidden" style="background:#064e3b; border-color:#10b981;">
+            <div id="texto-update-movil" style="font-size:0.86rem; font-weight:600; margin-bottom:10px; color:#ecfdf5;"></div>
+            <button type="button" class="btn btn-primary" onclick="descargarActualizacionMovil()">Descargar e Instalar Nueva APK</button>
+        </section>
 
         <section class="card">
             <h2>Capturar y Enviar al PC</h2>
@@ -119,6 +126,11 @@
                 </div>
             </details>
             <div id="info-conexion" style="margin-top:8px; font-size:0.78rem; color:var(--muted);"></div>
+
+            <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+                <button type="button" id="btn-buscar-update-movil" class="btn btn-sec" style="padding:10px; font-size:0.85rem;" onclick="buscarActualizacionMovil()">Buscar actualizacion en GitHub</button>
+                <div id="estado-update-movil" style="margin-top:6px; font-size:0.76rem; color:var(--muted);"></div>
+            </div>
         </section>
     </div>
 
@@ -149,6 +161,11 @@
     </div>
 
     <script>
+        const GITHUB_RELEASES_API = "https://api.github.com/repos/jhostinrafael04-beep/generador_informe/releases/latest";
+        const VERSION_MOVIL_FALLBACK = "1.2.1";
+        let versionMovilActual = VERSION_MOVIL_FALLBACK;
+        let urlApkNueva = "";
+
         const esCapacitorNativo = Boolean(
             window.Capacitor &&
             (typeof window.Capacitor.isNativePlatform !== "function" || window.Capacitor.isNativePlatform())
@@ -162,6 +179,95 @@
         const urlOrigen = window.location.origin;
         let qrStream = null;
         let qrLoopTimer = null;
+
+        function esVersionMayor(nueva, actual) {
+            const a = (nueva || "0").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0);
+            const b = (actual || "0").replace(/^v/i, "").split(".").map(n => parseInt(n, 10) || 0);
+            const len = Math.max(a.length, b.length);
+            for (let i = 0; i < len; i++) {
+                const va = a[i] || 0;
+                const vb = b[i] || 0;
+                if (va > vb) return true;
+                if (va < vb) return false;
+            }
+            return false;
+        }
+
+        async function cargarVersionMovil() {
+            try {
+                const resp = await fetch("./version.json", { cache: "no-store" });
+                if (resp.ok) {
+                    const data = await resp.json();
+                    if (data && data.version) versionMovilActual = String(data.version).trim();
+                }
+            } catch {}
+            document.getElementById("badge-version-movil").textContent = `v${versionMovilActual}`;
+        }
+
+        async function consultarGitHubMovil(silencioso = false) {
+            const btn = document.getElementById("btn-buscar-update-movil");
+            const estado = document.getElementById("estado-update-movil");
+            const banner = document.getElementById("banner-update-movil");
+            const textoBanner = document.getElementById("texto-update-movil");
+
+            if (!silencioso) {
+                btn.disabled = true;
+                btn.textContent = "Consultando GitHub...";
+                estado.textContent = "Buscando ultima version...";
+            }
+
+            try {
+                const resp = await fetch(GITHUB_RELEASES_API, {
+                    headers: { "Accept": "application/vnd.github+json" }
+                });
+                if (!resp.ok) throw new Error(`GitHub respondio ${resp.status}`);
+                const rel = await resp.json();
+                const ultima = String(rel.tag_name || "").replace(/^v/i, "").trim();
+                const assets = rel.assets || [];
+                const apkAsset = assets.find(a => String(a.name || "").toLowerCase().endsWith(".apk"));
+                urlApkNueva = (apkAsset && apkAsset.browser_download_url) || rel.html_url || "";
+
+                if (ultima && esVersionMayor(ultima, versionMovilActual)) {
+                    textoBanner.textContent = `Nueva version v${ultima} disponible (tienes v${versionMovilActual}).`;
+                    banner.classList.remove("hidden");
+                    btn.textContent = `Descargar LabMovil v${ultima} (.apk)`;
+                    btn.className = "btn btn-primary";
+                    estado.textContent = "Toca el boton verde para descargar e instalar la actualizacion sin perder tus datos.";
+                    return { hayNueva: true, ultima };
+                } else {
+                    banner.classList.add("hidden");
+                    btn.textContent = "Buscar actualizacion en GitHub";
+                    btn.className = "btn btn-sec";
+                    if (!silencioso) {
+                        estado.textContent = `Ya tienes la ultima version (v${versionMovilActual}).`;
+                    }
+                    return { hayNueva: false, ultima };
+                }
+            } catch (err) {
+                if (!silencioso) {
+                    estado.textContent = `No se pudo revisar GitHub ahora (${err.message}).`;
+                }
+                return null;
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function descargarActualizacionMovil() {
+            if (!urlApkNueva) return;
+            window.open(urlApkNueva, "_system") || window.open(urlApkNueva, "_blank");
+        }
+
+        async function buscarActualizacionMovil() {
+            if (urlApkNueva && !document.getElementById("banner-update-movil").classList.contains("hidden")) {
+                descargarActualizacionMovil();
+                return;
+            }
+            const res = await consultarGitHubMovil(false);
+            if (res && res.hayNueva && urlApkNueva) {
+                descargarActualizacionMovil();
+            }
+        }
 
         function esOrigenLocalApp(url) {
             if (!url) return true;
@@ -600,9 +706,13 @@
             renderCola();
         }
 
-        cargarConfig();
-        renderCola();
-        actualizarEstadoRed();
+        (async () => {
+            await cargarVersionMovil();
+            cargarConfig();
+            renderCola();
+            actualizarEstadoRed();
+            consultarGitHubMovil(true);
+        })();
     </script>
 </body>
 </html>
