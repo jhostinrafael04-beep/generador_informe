@@ -1,4 +1,4 @@
 {
-    "version": "1.2.0",
+    "version": "1.2.1",
     "notas": "App nativa LabMovil.apk para Android, motor local llama-cpp-python, graficas condicionales, videos, tunel con QR y Google Drive."
 }
