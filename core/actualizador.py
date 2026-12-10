@@ -9,7 +9,6 @@ import tempfile
 import threading
 import zipfile
 from pathlib import Path
-from typing import Optional
 import requests
 from core.configuracion import BASE_DIR, PANAL_DIR, registrar_evento
 
@@ -31,7 +30,7 @@ def obtener_version_actual() -> str:
                     return ver
             except Exception:
                 pass
-    return "1.2.0"
+    return "1.2.4"
 
 
 def _tuple_version(ver: str) -> tuple[int, ...]:
@@ -78,14 +77,46 @@ def obtener_llave_github() -> str:
         return ""
 
 
+def guardar_llave_github(token: str) -> bool:
+    PANAL_DIR.mkdir(parents=True, exist_ok=True)
+    ruta_llave = PANAL_DIR / "llave_github.dat"
+    token_limpio = (token or "").strip()
+    if ruta_llave.exists() and platform.system() == "Windows":
+        subprocess.run(
+            ["attrib", "-R", str(ruta_llave)],
+            check=False,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    datos = {
+        "github_token": token_limpio,
+        "auto_actualizar": True,
+    }
+    ruta_llave.write_text(json.dumps(datos, indent=4, ensure_ascii=False), encoding="utf-8")
+    return bool(token_limpio)
+
+
 def _headers_github(token: str = "", binario: bool = False) -> dict:
     headers = {
         "Accept": "application/octet-stream" if binario else "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "GeneradorInformes-Updater",
     }
     if token:
-        headers["Authorization"] = f"token {token}"
+        headers["Authorization"] = f"Bearer {token}"
     return headers
+
+
+def _tiene_acceso_repo(token: str) -> bool:
+    if not token:
+        return False
+    url_repo = f"https://api.github.com/repos/{USUARIO_GITHUB}/{REPO_GITHUB}"
+    try:
+        r = requests.get(url_repo, headers=_headers_github(token), timeout=10)
+        return r.status_code == 200
+    except Exception:
+        return False
 
 
 def consultar_actualizacion() -> dict:
@@ -95,12 +126,26 @@ def consultar_actualizacion() -> dict:
 
     try:
         resp = requests.get(url_release, headers=_headers_github(token), timeout=12)
-        if resp.status_code == 404:
+        if resp.status_code in (401, 403, 404):
+            if resp.status_code == 404 and token and _tiene_acceso_repo(token):
+                return {
+                    "estado": "actualizado",
+                    "version_actual": version_actual,
+                    "ultima_version": version_actual,
+                    "tiene_token": True,
+                    "mensaje": "No hay versiones publicadas todavia en GitHub Releases.",
+                    "puede_autoinstalar": False,
+                }
             return {
-                "estado": "actualizado",
+                "estado": "requiere_token",
                 "version_actual": version_actual,
                 "ultima_version": version_actual,
-                "mensaje": "No hay versiones publicadas todavia en GitHub Releases.",
+                "tiene_token": bool(token),
+                "mensaje": (
+                    "El repositorio es privado. Pega tu Token de lectura de GitHub en 'Token GitHub' para consultar actualizaciones."
+                    if not token
+                    else f"GitHub rechazo el acceso (HTTP {resp.status_code}). Verifica que tu token tenga permiso 'Contents: Read-only' sobre {REPO_GITHUB}."
+                ),
                 "puede_autoinstalar": False,
             }
         resp.raise_for_status()
@@ -109,6 +154,7 @@ def consultar_actualizacion() -> dict:
         return {
             "estado": "error",
             "version_actual": version_actual,
+            "tiene_token": bool(token),
             "mensaje": f"No se pudo consultar GitHub: {e}",
             "puede_autoinstalar": False,
         }
@@ -139,6 +185,7 @@ def consultar_actualizacion() -> dict:
         "estado": "disponible" if hay_nueva else "actualizado",
         "version_actual": version_actual,
         "ultima_version": ultima_version or version_actual,
+        "tiene_token": bool(token),
         "notas": (datos.get("body") or "").strip(),
         "url_release": datos.get("html_url", f"https://github.com/{USUARIO_GITHUB}/{REPO_GITHUB}/releases"),
         "puede_autoinstalar": bool(es_frozen and asset_elegido),
@@ -146,6 +193,8 @@ def consultar_actualizacion() -> dict:
         "asset_nombre": asset_elegido.get("name") if asset_elegido else None,
         "asset_url": asset_elegido.get("url") if asset_elegido else None,
         "asset_browser_url": asset_elegido.get("browser_download_url") if asset_elegido else None,
+        "apk_nombre": asset_apk.get("name") if asset_apk else None,
+        "apk_asset_url": asset_apk.get("url") if asset_apk else None,
         "apk_url": asset_apk.get("browser_download_url") if asset_apk else None,
         "mensaje": (
             f"Nueva version v{ultima_version} disponible (tienes v{version_actual})."
@@ -153,6 +202,29 @@ def consultar_actualizacion() -> dict:
             else f"Ya tienes la ultima version (v{version_actual})."
         ),
     }
+
+
+def descargar_apk_release() -> tuple[bytes, str]:
+    info = consultar_actualizacion()
+    if info.get("estado") == "requiere_token":
+        raise PermissionError(info.get("mensaje") or "Se requiere Token de GitHub en el PC.")
+    if info.get("estado") == "error":
+        raise RuntimeError(info.get("mensaje") or "No se pudo consultar GitHub.")
+
+    apk_asset_url = info.get("apk_asset_url") or info.get("apk_url")
+    apk_nombre = str(info.get("apk_nombre") or "LabMovil.apk")
+    if not apk_asset_url:
+        raise FileNotFoundError("La ultima version publicada no contiene un archivo .apk.")
+
+    token = obtener_llave_github()
+    resp = requests.get(
+        apk_asset_url,
+        headers=_headers_github(token, binario=True),
+        timeout=120,
+        allow_redirects=True,
+    )
+    resp.raise_for_status()
+    return resp.content, apk_nombre
 
 
 def _encontrar_carpeta_raiz_extraida(carpeta: Path, nombre_exe: str) -> Path:
@@ -168,7 +240,7 @@ def _encontrar_carpeta_raiz_extraida(carpeta: Path, nombre_exe: str) -> Path:
 
 def instalar_actualizacion_github(forzar: bool = False) -> dict:
     info = consultar_actualizacion()
-    if info.get("estado") == "error":
+    if info.get("estado") in ("error", "requiere_token"):
         return info
 
     if info.get("estado") != "disponible" and not forzar:
@@ -202,7 +274,13 @@ def instalar_actualizacion_github(forzar: bool = False) -> dict:
     carpeta_nuevo.mkdir(parents=True, exist_ok=True)
 
     try:
-        r = requests.get(asset_url, headers=_headers_github(token, binario=True), stream=True, timeout=180)
+        r = requests.get(
+            asset_url,
+            headers=_headers_github(token, binario=True),
+            stream=True,
+            timeout=180,
+            allow_redirects=True,
+        )
         r.raise_for_status()
         with open(archivo_descarga, "wb") as f:
             for chunk in r.iter_content(chunk_size=65536):
