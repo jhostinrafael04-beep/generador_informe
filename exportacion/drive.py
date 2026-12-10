@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
@@ -8,16 +9,19 @@ SCOPES = ["https://www.googleapis.com/auth/drive.file"]
 
 
 def _obtener_credentials_path() -> Path:
-    candidatos = [
+    candidatos = []
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        candidatos.append(Path(sys._MEIPASS) / "recursos" / "credentials.json")
+    candidatos.extend([
+        BASE_DIR / "recursos" / "credentials.json",
         PANAL_DIR / "credentials.json",
         BASE_DIR / "credentials.json",
-    ]
+    ])
     for ruta in candidatos:
         if ruta.exists():
             return ruta
     raise RuntimeError(
-        "Falta el archivo 'credentials.json' (OAuth Desktop App de Google Cloud) "
-        "en la carpeta .panal/ o junto al ejecutable."
+        "No se encontro 'credentials.json' embebido en el ejecutable ni en .panal/."
     )
 
 
