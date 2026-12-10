@@ -16,9 +16,11 @@ if sys.stderr is None:
 from core.configuracion import inicializar_entorno, registrar_evento
 from core.actualizador import verificar_y_actualizar
 from core.tunel import (
+    asegurar_tailscale_serve,
     guardar_config_conexion,
     iniciar_tunel_fijo_si_aplica,
     iniciar_tunel_internet,
+    instalar_y_activar_tailscale,
     obtener_config_conexion,
     obtener_pin,
     obtener_url_permanente,
@@ -79,6 +81,11 @@ def api_regenerar_pin():
     return {"estado": "ok", "pin": regenerar_pin()}
 
 
+@app.post("/api/instalar-tailscale")
+def api_instalar_tailscale():
+    return instalar_y_activar_tailscale(8000)
+
+
 @app.post("/api/activar-tunel")
 def activar_tunel():
     url_pub = iniciar_tunel_internet(8000)
@@ -113,6 +120,7 @@ def iniciar_aplicacion():
     inicializar_entorno()
     verificar_y_actualizar()
     iniciar_tunel_fijo_si_aplica()
+    asegurar_tailscale_serve(8000)
     ip_local = obtener_ip_local()
     registrar_evento("sistema", f"Aplicacion de escritorio iniciada (http://{ip_local}:8000)")
     hilo_servidor = threading.Thread(target=iniciar_servidor, daemon=True)
