@@ -1,4 +1,4 @@
-name: Compilar y Publicar Ejecutable
+name: Compilar y Publicar Aplicacion
 
 on:
   push:
@@ -11,7 +11,6 @@ permissions:
 jobs:
   build-exe:
     runs-on: windows-latest
-
     steps:
     - name: Descargar codigo del repositorio
       uses: actions/checkout@v4
@@ -33,27 +32,38 @@ jobs:
         pip install -r requirements.txt
         pip install pyinstaller
 
-    - name: Preparar paquetes Python
+    - name: Compilar aplicacion Windows (--onedir)
       run: |
-        $carpetas = @("core", "servidor", "ocr", "vision", "investigacion", "generador", "editor", "exportacion")
-        foreach ($c in $carpetas) {
-            if (Test-Path $c) {
-                New-Item -ItemType File -Path "$c\__init__.py" -Force | Out-Null
-            }
-        }
+        pyinstaller --noconfirm --onedir --noconsole --name "GeneradorInformes" --paths "." `
+          --add-data "cliente/web;cliente/web" `
+          --add-data "core;core" `
+          --add-data "servidor;servidor" `
+          --add-data "ocr;ocr" `
+          --add-data "vision;vision" `
+          --add-data "investigacion;investigacion" `
+          --add-data "generador;generador" `
+          --add-data "editor;editor" `
+          --add-data "exportacion;exportacion" `
+          --collect-all "llama_cpp" `
+          --collect-all "rapidocr_onnxruntime" `
+          --collect-all "matplotlib" `
+          --collect-all "webview" `
+          --collect-all "fastapi" `
+          --collect-all "docxtpl" `
+          main.py
 
-    - name: Generar el archivo .exe
-      run: pyinstaller --noconfirm --onefile --noconsole --name "GeneradorInformes" --paths "." --add-data "cliente/web;cliente/web" --add-data "core;core" --add-data "servidor;servidor" --add-data "ocr;ocr" --add-data "vision;vision" --add-data "investigacion;investigacion" --add-data "generador;generador" --add-data "editor;editor" --add-data "exportacion;exportacion" --collect-all "webview" --collect-all "requests" --collect-all "urllib3" --collect-all "certifi" --collect-all "charset_normalizer" --collect-all "idna" --collect-all "fastapi" --collect-all "starlette" --collect-all "pydantic" --collect-all "uvicorn" --collect-all "multipart" --collect-all "rapidocr_onnxruntime" --collect-all "docxtpl" --collect-all "docx" --collect-all "pandas" --collect-all "openpyxl" --collect-all "pypdf" main.py
+    - name: Empaquetar carpeta en ZIP
+      run: Compress-Archive -Path dist/GeneradorInformes/* -DestinationPath dist/GeneradorInformes-Windows.zip
 
-    - name: Subir .exe como artefacto descargable
+    - name: Subir artefacto descargable
       uses: actions/upload-artifact@v4
       with:
         name: GeneradorInformes-Windows
-        path: dist/GeneradorInformes.exe
+        path: dist/GeneradorInformes-Windows.zip
 
-    - name: Publicar Release en GitHub para Auto-Actualizacion
+    - name: Publicar Release en GitHub
       uses: softprops/action-gh-release@v2
       with:
         tag_name: v${{ steps.leer_version.outputs.version }}
         name: Version ${{ steps.leer_version.outputs.version }}
-        files: dist/GeneradorInformes.exe
+        files: dist/GeneradorInformes-Windows.zip
