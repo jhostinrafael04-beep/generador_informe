@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 from typing import Optional
+
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse, Response
@@ -8,7 +9,14 @@ from fastapi.staticfiles import StaticFiles
 
 from core.configuracion import BASE_DIR, inicializar_entorno, registrar_evento, validar_agente
 from core.gestor_proyectos import crear_estructura_proyecto, guardar_archivo_subido
-from core.tunel import generar_qr_png_bytes, obtener_pin, obtener_url_publica
+from core.tunel import (
+    generar_qr_png_bytes,
+    obtener_ips_locales,
+    obtener_pin,
+    obtener_url_nube,
+    obtener_url_permanente,
+    obtener_url_publica,
+)
 from servidor.bandeja import eliminar_de_bandeja, guardar_en_bandeja, listar_bandeja, vaciar_bandeja
 from servidor.iconos import generar_icono_png
 from servidor.sesiones import actualizar_seccion_sesion, guardar_sesion, obtener_sesion
@@ -90,7 +98,6 @@ def verificar_acceso(agente_id: str, pin_cliente: str = "", request: Optional[Re
     if agente_id != "cliente-movil-local" and not validar_agente(agente_id):
         registrar_evento(agente_id, "Acceso bloqueado por .panal/permisos.dat")
         raise HTTPException(status_code=403, detail="Agente no autorizado en .panal/")
-
     es_remoto = request is not None and not _es_peticion_local(request)
     if (exigir_pin_remoto and es_remoto) or (obtener_url_publica() and pin_cliente):
         if pin_cliente != obtener_pin():
@@ -98,7 +105,9 @@ def verificar_acceso(agente_id: str, pin_cliente: str = "", request: Optional[Re
 
 
 @app.get("/api/qr-movil")
-def qr_movil(url: str = Query(...)):
+def qr_movil(request: Request, url: str = Query(...)):
+    if not _es_peticion_local(request):
+        raise HTTPException(status_code=403, detail="Solo disponible desde la PC local.")
     return Response(content=generar_qr_png_bytes(url), media_type="image/png")
 
 
@@ -109,7 +118,15 @@ def movil_ping(
     x_pin_acceso: str = Header(default=""),
 ):
     verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
-    return {"estado": "ok", "pendientes": len(listar_bandeja())}
+    return {
+        "estado": "ok",
+        "pendientes": len(listar_bandeja()),
+        "rutas": {
+            "wifi": [f"http://{x}:8000" for x in obtener_ips_locales() if x != "127.0.0.1"],
+            "tailscale": obtener_url_permanente() or "",
+            "datos_nube": obtener_url_nube() or "",
+        },
+    }
 
 
 @app.post("/api/movil/subir")
@@ -133,21 +150,34 @@ async def movil_subir(
 
 
 @app.get("/api/movil/pendientes")
-def movil_pendientes(x_agente_id: str = Header(default="cliente-movil-local")):
-    verificar_acceso(x_agente_id)
+def movil_pendientes(
+    request: Request,
+    x_agente_id: str = Header(default="cliente-movil-local"),
+    x_pin_acceso: str = Header(default=""),
+):
+    verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
     return {"items": listar_bandeja()}
 
 
 @app.delete("/api/movil/pendientes/{item_id}")
-def movil_eliminar_item(item_id: str, x_agente_id: str = Header(default="cliente-movil-local")):
-    verificar_acceso(x_agente_id)
+def movil_eliminar_item(
+    request: Request,
+    item_id: str,
+    x_agente_id: str = Header(default="cliente-movil-local"),
+    x_pin_acceso: str = Header(default=""),
+):
+    verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
     eliminar_de_bandeja(item_id)
     return {"estado": "ok"}
 
 
 @app.delete("/api/movil/pendientes")
-def movil_vaciar(x_agente_id: str = Header(default="cliente-movil-local")):
-    verificar_acceso(x_agente_id)
+def movil_vaciar(
+    request: Request,
+    x_agente_id: str = Header(default="cliente-movil-local"),
+    x_pin_acceso: str = Header(default=""),
+):
+    verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
     vaciar_bandeja()
     return {"estado": "ok"}
 
@@ -227,7 +257,6 @@ async def generar_borrador(
 
     desc_montajes, lista_imagenes_doc = procesar_fotos_laboratorio(rutas_montajes)
     ocr_combinado = "\n".join(ocr_apuntes)
-
     carpeta_graficas = BASE_DIR / "archivos" / "imagenes" / f"graficas_{proyecto['id']}"
     lista_graficas_doc = detectar_y_generar_graficas(
         guia=texto_guia,
@@ -266,7 +295,6 @@ async def generar_borrador(
         "preguntas_guia": res_desarrollo["preguntas_guia"],
         "bibliografia": res_marco["bibliografia"],
     }
-
     guardar_sesion(proyecto)
     if usados_bandeja:
         vaciar_bandeja()
@@ -275,12 +303,14 @@ async def generar_borrador(
 
 @app.post("/api/regenerar-seccion")
 async def regenerar_seccion(
+    request: Request,
     proyecto_id: str = Form(...),
     seccion: str = Form(...),
     instruccion_extra: str = Form(default=""),
     x_agente_id: str = Header(default="cliente-movil-local"),
+    x_pin_acceso: str = Header(default=""),
 ):
-    verificar_acceso(x_agente_id)
+    verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
     proyecto = obtener_sesion(proyecto_id)
     if not proyecto:
         raise HTTPException(status_code=404, detail="Proyecto no encontrado en sesion.")
@@ -292,14 +322,12 @@ async def regenerar_seccion(
 def _construir_archivo_final(
     proyecto: dict, formato: str, resumen: str, palabras_clave: str, abstract: str,
     keywords: str, introduccion: str, marco_teorico: str, desarrollo_experimental: str,
-    analisis: str, conclusiones: str, preguntas_guia: str, bibliografia: str
-) -> tuple[Path, str]:
+    analisis: str, conclusiones: str, preguntas_guia: str, bibliografia: str) -> tuple[Path, str]:
     ruta_plantilla = BASE_DIR / "archivos" / "plantillas" / proyecto["plantilla"]
     carpeta_salida = BASE_DIR / "archivos" / "exportados"
     carpeta_salida.mkdir(parents=True, exist_ok=True)
     nombre_base = f"Informe_{proyecto['id']}"
     ruta_docx = carpeta_salida / f"{nombre_base}.docx"
-
     contexto_final = {
         "tema": proyecto["tema"], "resumen": resumen, "palabras_clave": palabras_clave,
         "abstract": abstract, "keywords": keywords, "introduccion": introduccion,
@@ -307,7 +335,6 @@ def _construir_archivo_final(
         "analisis": analisis, "conclusiones": conclusiones, "preguntas_guia": preguntas_guia,
         "bibliografia": bibliografia,
     }
-
     ensamblar_word(
         ruta_plantilla=ruta_plantilla,
         ruta_salida=ruta_docx,
@@ -322,14 +349,16 @@ def _construir_archivo_final(
 
 @app.post("/api/exportar")
 async def exportar_documento(
+    request: Request,
     proyecto_id: str = Form(...), formato: str = Form(...), resumen: str = Form(...),
     palabras_clave: str = Form(...), abstract: str = Form(...), keywords: str = Form(...),
     introduccion: str = Form(...), marco_teorico: str = Form(...),
     desarrollo_experimental: str = Form(default=""), analisis: str = Form(...),
     conclusiones: str = Form(...), preguntas_guia: str = Form(default=""),
     bibliografia: str = Form(...), x_agente_id: str = Header(default="cliente-movil-local"),
+    x_pin_acceso: str = Header(default=""),
 ):
-    verificar_acceso(x_agente_id)
+    verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
     proyecto = obtener_sesion(proyecto_id)
     if not proyecto:
         raise HTTPException(status_code=404, detail="Proyecto no encontrado.")
@@ -346,6 +375,7 @@ async def exportar_documento(
 
 @app.post("/api/guardar-drive")
 async def guardar_en_drive(
+    request: Request,
     proyecto_id: str = Form(...), formato: str = Form(default="pdf"),
     carpeta_drive: str = Form(default="Informes de Laboratorio"),
     resumen: str = Form(...), palabras_clave: str = Form(...), abstract: str = Form(...),
@@ -353,8 +383,9 @@ async def guardar_en_drive(
     desarrollo_experimental: str = Form(default=""), analisis: str = Form(...),
     conclusiones: str = Form(...), preguntas_guia: str = Form(default=""),
     bibliografia: str = Form(...), x_agente_id: str = Header(default="cliente-movil-local"),
+    x_pin_acceso: str = Header(default=""),
 ):
-    verificar_acceso(x_agente_id)
+    verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
     proyecto = obtener_sesion(proyecto_id)
     if not proyecto:
         raise HTTPException(status_code=404, detail="Proyecto no encontrado.")
