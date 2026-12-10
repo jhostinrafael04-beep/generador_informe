@@ -10,7 +10,8 @@ from urllib.parse import urlencode
 import requests
 import uvicorn
 import webview
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Query, Request
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 if sys.stdout is None:
@@ -21,7 +22,10 @@ if sys.stderr is None:
 from core.configuracion import inicializar_entorno, registrar_evento
 from core.actualizador import (
     consultar_actualizacion,
+    descargar_apk_release,
+    guardar_llave_github,
     instalar_actualizacion_github,
+    obtener_llave_github,
     verificar_y_actualizar,
 )
 from core.tunel import (
@@ -48,12 +52,22 @@ class ConfigTunelBody(BaseModel):
     auto_iniciar: bool = False
 
 
+class TokenGithubBody(BaseModel):
+    token: str = ""
+
+
 def _exigir_pc_local(request: Request):
     if request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for"):
         raise HTTPException(status_code=403, detail="Solo disponible desde la PC local.")
     host = request.client.host if request.client else ""
     if host not in ("127.0.0.1", "::1", "localhost"):
         raise HTTPException(status_code=403, detail="Solo disponible desde la PC local.")
+
+
+def _exigir_pin_movil(request: Request, pin: str = ""):
+    pin_recibido = (pin or request.headers.get("x-pin-acceso") or "").strip()
+    if pin_recibido != obtener_pin():
+        raise HTTPException(status_code=403, detail="PIN de acceso movil incorrecto.")
 
 
 def _armar_enlace_movil(
@@ -229,6 +243,53 @@ def api_estado_actualizacion(request: Request):
 def api_instalar_actualizacion(request: Request):
     _exigir_pc_local(request)
     return instalar_actualizacion_github()
+
+
+@app.get("/api/actualizacion/token")
+def api_obtener_estado_token(request: Request):
+    _exigir_pc_local(request)
+    return {"configurado": bool(obtener_llave_github())}
+
+
+@app.post("/api/actualizacion/token")
+def api_guardar_token_github(request: Request, body: TokenGithubBody):
+    _exigir_pc_local(request)
+    configurado = guardar_llave_github(body.token)
+    estado = consultar_actualizacion()
+    return {"estado": "ok", "configurado": configurado, "actualizacion": estado}
+
+
+@app.get("/api/movil/actualizacion")
+def api_movil_actualizacion(request: Request, pin: str = Query(default="")):
+    _exigir_pin_movil(request, pin)
+    info = consultar_actualizacion()
+    return {
+        "estado": info.get("estado"),
+        "version_actual": info.get("version_actual"),
+        "ultima_version": info.get("ultima_version"),
+        "notas": info.get("notas", ""),
+        "tiene_apk": bool(info.get("apk_asset_url") or info.get("apk_url")),
+        "apk_nombre": info.get("apk_nombre") or "LabMovil.apk",
+        "mensaje": info.get("mensaje", ""),
+    }
+
+
+@app.get("/api/movil/descargar-apk")
+def api_movil_descargar_apk(request: Request, pin: str = Query(default="")):
+    _exigir_pin_movil(request, pin)
+    try:
+        contenido, nombre = descargar_apk_release()
+    except PermissionError as err:
+        raise HTTPException(status_code=401, detail=str(err))
+    except FileNotFoundError as err:
+        raise HTTPException(status_code=404, detail=str(err))
+    except Exception as err:
+        raise HTTPException(status_code=502, detail=f"No se pudo descargar el APK desde GitHub: {err}")
+    return Response(
+        content=contenido,
+        media_type="application/vnd.android.package-archive",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
 
 
 def iniciar_servidor():
