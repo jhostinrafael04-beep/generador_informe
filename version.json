@@ -1,4 +1,4 @@
 {
-    "version": "1.2.3",
-    "notas": "Tailscale directo por IPv4 para datos moviles, selector guardado Wi-Fi/Tailscale en LabMovil y modo Datos Moviles 4G/5G sin VPN."
+  "version": "1.2.4",
+  "notas": "Actualizaciones automaticas desde repositorio privado de GitHub con token de solo lectura en PC y puente seguro para LabMovil."
 }
