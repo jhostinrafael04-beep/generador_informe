@@ -7,3 +7,7 @@ dist/
 build/
 __pycache__/
 *.spec
+movil_apk/node_modules/
+movil_apk/android/
+movil_apk/www/
+movil_apk/*.apk
