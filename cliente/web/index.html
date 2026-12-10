@@ -59,6 +59,7 @@
                 <div id="info-url-movil" style="font-size: 0.8rem; color: var(--muted); word-break: break-all; margin-bottom: 8px;">Cargando direccion...</div>
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                     <button type="button" class="btn-sm" onclick="copiarEnlaceMovil()">Copiar enlace App</button>
+                    <button type="button" class="btn-sm" style="background:#0f766e;" onclick="activarTailscale()">Activar Tailscale (1 clic)</button>
                     <button type="button" class="btn-sm" onclick="toggleConfigPermanente()">Configurar URL permanente</button>
                     <button type="button" class="btn-sm" onclick="regenerarPinFijo()">Cambiar PIN</button>
                 </div>
@@ -289,6 +290,21 @@
             document.getElementById("box-config-perm").classList.toggle("hidden");
         }
 
+        async function activarTailscale() {
+            try {
+                const resp = await fetch("/api/instalar-tailscale", { method: "POST" });
+                const d = await resp.json();
+                if (d.estado === "ok") {
+                    cargarInfoRed();
+                    alert("Tailscale activado con direccion permanente: " + d.url);
+                } else {
+                    alert(d.mensaje || "Completa la instalacion o inicio de sesion de Tailscale.");
+                }
+            } catch (err) {
+                alert("Error activando Tailscale: " + err.message);
+            }
+        }
+
         async function guardarConfigPermanente() {
             const url_fija = document.getElementById("input-url-fija").value.trim();
             const cloudflared_token = document.getElementById("input-cf-token").value.trim();
@@ -321,7 +337,7 @@
                 document.getElementById("input-url-fija").value = d.url_fija_guardada || "";
                 document.getElementById("info-url-movil").textContent = d.url_permanente
                     ? `Permanente (fuera y dentro de casa): ${d.url_permanente}`
-                    : `Wi-Fi local (o instala Tailscale para enlace permanente): ${d.url_celular}`;
+                    : `Wi-Fi local (pulsa Activar Tailscale para enlace permanente): ${d.url_celular}`;
                 mostrarQr(urlMovilActual);
             } catch {}
         }
