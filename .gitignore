@@ -1,0 +1,9 @@
+recursos/credentials.json
+recursos/*.exe
+modelos/
+archivos/
+.panal/
+dist/
+build/
+__pycache__/
+*.spec
