@@ -1,14 +1,16 @@
 import os
 import platform
-import sys
-import time
-import socket
 import subprocess
+import sys
 import threading
+import time
 from pathlib import Path
+from urllib.parse import urlencode
+
 import requests
 import uvicorn
 import webview
+from fastapi import HTTPException, Request
 from pydantic import BaseModel
 
 if sys.stdout is None:
@@ -29,7 +31,10 @@ from core.tunel import (
     iniciar_tunel_internet,
     instalar_y_activar_tailscale,
     obtener_config_conexion,
+    obtener_ip_local,
+    obtener_ips_locales,
     obtener_pin,
+    obtener_url_nube,
     obtener_url_permanente,
     obtener_url_publica,
     regenerar_pin,
@@ -43,48 +48,29 @@ class ConfigTunelBody(BaseModel):
     auto_iniciar: bool = False
 
 
-def _es_ip_virtual_o_invalida(ip: str) -> bool:
-    if not ip or ip.startswith("127.") or ip.startswith("169.254."):
-        return True
-    if ip.startswith("192.168.56."):
-        return True
-    partes = ip.split(".")
-    if len(partes) == 4 and partes[0] == "100":
-        try:
-            segundo = int(partes[1])
-            if 64 <= segundo <= 127:
-                return True
-        except ValueError:
-            pass
-    return False
+def _exigir_pc_local(request: Request):
+    if request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for"):
+        raise HTTPException(status_code=403, detail="Solo disponible desde la PC local.")
+    host = request.client.host if request.client else ""
+    if host not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(status_code=403, detail="Solo disponible desde la PC local.")
 
 
-def obtener_ips_locales() -> list[str]:
-    candidatas: list[str] = []
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip_ruta = s.getsockname()[0]
-        s.close()
-        if ip_ruta and not _es_ip_virtual_o_invalida(ip_ruta):
-            candidatas.append(ip_ruta)
-    except Exception:
-        pass
-
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ip = info[4][0]
-            if ip and not _es_ip_virtual_o_invalida(ip) and ip not in candidatas:
-                candidatas.append(ip)
-    except Exception:
-        pass
-
-    candidatas.sort(key=lambda x: (0 if x.startswith("192.168.") else (1 if x.startswith("10.") else 2)))
-    return candidatas or ["127.0.0.1"]
-
-
-def obtener_ip_local() -> str:
-    return obtener_ips_locales()[0]
+def _armar_enlace_movil(
+    base_url: str,
+    pin: str,
+    wifi_base: str = "",
+    ts_base: str = "",
+    cf_base: str = "",
+) -> str:
+    params = [("pin", pin)]
+    if wifi_base:
+        params.append(("wifi", wifi_base))
+    if ts_base:
+        params.append(("ts", ts_base))
+    if cf_base:
+        params.append(("cf", cf_base))
+    return f"{base_url.rstrip('/')}/app/movil.html?{urlencode(params)}"
 
 
 def registrar_en_menu_inicio_windows():
@@ -103,7 +89,6 @@ def registrar_en_menu_inicio_windows():
         lnk_ps = str(ruta_lnk).replace("'", "''")
         exe_ps = exe_path.replace("'", "''")
         dir_ps = work_dir.replace("'", "''")
-
         ps_script = (
             "$ws = New-Object -ComObject WScript.Shell; "
             f"$sc = $ws.CreateShortcut('{lnk_ps}'); "
@@ -125,19 +110,28 @@ def registrar_en_menu_inicio_windows():
 
 
 @app.get("/api/info-red")
-def info_red():
+def info_red(request: Request):
+    _exigir_pc_local(request)
     ips = obtener_ips_locales()
     ip = ips[0]
     pin = obtener_pin()
-    url_perm = obtener_url_permanente()
-    url_pub = obtener_url_publica()
+    url_perm = obtener_url_permanente() or ""
+    url_nube = obtener_url_nube() or ""
+    url_pub = obtener_url_publica() or ""
     cfg = obtener_config_conexion()
+
+    wifi_principal = f"http://{ip}:8000" if ip and ip != "127.0.0.1" else ""
+    urls_locales = [
+        _armar_enlace_movil(f"http://{x}:8000", pin, f"http://{x}:8000", url_perm, url_nube)
+        for x in ips
+    ]
     return {
         "ip_local": ip,
-        "urls_locales": [f"http://{x}:8000/app/movil.html?pin={pin}" for x in ips],
-        "url_celular": f"http://{ip}:8000/app/movil.html?pin={pin}",
-        "url_permanente": f"{url_perm}/app/movil.html?pin={pin}" if url_perm else None,
-        "url_internet": f"{url_pub}/app/movil.html?pin={pin}" if url_pub else None,
+        "urls_locales": urls_locales,
+        "url_celular": urls_locales[0],
+        "url_nube": _armar_enlace_movil(url_nube, pin, wifi_principal, url_perm, url_nube) if url_nube else None,
+        "url_permanente": _armar_enlace_movil(url_perm, pin, wifi_principal, url_perm, url_nube) if url_perm else None,
+        "url_internet": _armar_enlace_movil(url_pub, pin, wifi_principal, url_perm, url_nube) if url_pub else None,
         "url_fija_guardada": cfg.get("url_fija", ""),
         "tiene_token_tunel": bool(cfg.get("cloudflared_token")),
         "pin": pin,
@@ -145,7 +139,8 @@ def info_red():
 
 
 @app.post("/api/abrir-firewall")
-def api_abrir_firewall():
+def api_abrir_firewall(request: Request):
+    _exigir_pc_local(request)
     if platform.system() != "Windows":
         return {"estado": "ok", "mensaje": "Solo aplica en Windows."}
     try:
@@ -164,14 +159,15 @@ def api_abrir_firewall():
         )
         return {
             "estado": "ok",
-            "mensaje": "Puerto 8000 abierto en el Firewall de Windows. Ya puedes conectar tu celular por Wi-Fi.",
+            "mensaje": "Puerto 8000 abierto en el Firewall de Windows. Ya puedes conectar tu celular por Wi-Fi o Tailscale.",
         }
     except Exception as e:
         return {"estado": "error", "mensaje": f"No se pudo configurar el Firewall: {e}"}
 
 
 @app.post("/api/config-red")
-def config_red(body: ConfigTunelBody):
+def config_red(request: Request, body: ConfigTunelBody):
+    _exigir_pc_local(request)
     cfg = guardar_config_conexion(
         url_fija=body.url_fija,
         cloudflared_token=body.cloudflared_token,
@@ -183,39 +179,55 @@ def config_red(body: ConfigTunelBody):
 
 
 @app.post("/api/regenerar-pin")
-def api_regenerar_pin():
+def api_regenerar_pin(request: Request):
+    _exigir_pc_local(request)
     return {"estado": "ok", "pin": regenerar_pin()}
 
 
 @app.post("/api/instalar-tailscale")
-def api_instalar_tailscale():
-    return instalar_y_activar_tailscale(8000)
+def api_instalar_tailscale(request: Request):
+    _exigir_pc_local(request)
+    res = instalar_y_activar_tailscale(8000)
+    if res.get("estado") == "ok" and res.get("url"):
+        pin = obtener_pin()
+        ip = obtener_ip_local()
+        wifi_principal = f"http://{ip}:8000" if ip and ip != "127.0.0.1" else ""
+        res["url_enlace"] = _armar_enlace_movil(
+            res["url"], pin, wifi_principal, res["url"], obtener_url_nube() or ""
+        )
+    return res
 
 
 @app.post("/api/activar-tunel")
-def activar_tunel():
-    url_pub = iniciar_tunel_internet(8000)
+def activar_tunel(request: Request):
+    _exigir_pc_local(request)
+    url_pub = iniciar_tunel_internet(8000, forzar_nube=True)
     pin = obtener_pin()
     if not url_pub:
         return {
             "estado": "no_disponible",
-            "mensaje": "Configura Tailscale o pega tu URL fija/token permanente para conectar fuera de casa.",
+            "mensaje": "No se pudo iniciar el tunel de Datos Moviles. Verifica que tu PC tenga conexion a internet o intenta activar Tailscale.",
             "url_internet": None,
         }
+    ip = obtener_ip_local()
+    wifi_principal = f"http://{ip}:8000" if ip and ip != "127.0.0.1" else ""
+    url_perm = obtener_url_permanente() or ""
     return {
         "estado": "ok",
-        "url_internet": f"{url_pub}/app/movil.html?pin={pin}",
+        "url_internet": _armar_enlace_movil(url_pub, pin, wifi_principal, url_perm, url_pub),
         "pin": pin,
     }
 
 
 @app.get("/api/actualizacion/estado")
-def api_estado_actualizacion():
+def api_estado_actualizacion(request: Request):
+    _exigir_pc_local(request)
     return consultar_actualizacion()
 
 
 @app.post("/api/actualizacion/instalar")
-def api_instalar_actualizacion():
+def api_instalar_actualizacion(request: Request):
+    _exigir_pc_local(request)
     return instalar_actualizacion_github()
 
 
@@ -244,6 +256,7 @@ def iniciar_aplicacion():
     hilo_servidor.start()
     url_local = "http://localhost:8000/app"
     esperar_servidor(url_local)
+
     webview.create_window(
         title="Generador Local de Informes de Laboratorio",
         url=url_local,
