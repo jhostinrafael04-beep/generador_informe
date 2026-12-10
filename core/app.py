@@ -6,6 +6,7 @@ import threading
 import requests
 import uvicorn
 import webview
+from pydantic import BaseModel
 
 if sys.stdout is None:
     sys.stdout = open(os.devnull, "w")
@@ -14,8 +15,23 @@ if sys.stderr is None:
 
 from core.configuracion import inicializar_entorno, registrar_evento
 from core.actualizador import verificar_y_actualizar
-from core.tunel import obtener_pin, obtener_url_publica, iniciar_tunel_internet
+from core.tunel import (
+    guardar_config_conexion,
+    iniciar_tunel_fijo_si_aplica,
+    iniciar_tunel_internet,
+    obtener_config_conexion,
+    obtener_pin,
+    obtener_url_permanente,
+    obtener_url_publica,
+    regenerar_pin,
+)
 from servidor.api import app
+
+
+class ConfigTunelBody(BaseModel):
+    url_fija: str = ""
+    cloudflared_token: str = ""
+    auto_iniciar: bool = False
 
 
 def obtener_ip_local() -> str:
@@ -33,12 +49,34 @@ def obtener_ip_local() -> str:
 def info_red():
     ip = obtener_ip_local()
     pin = obtener_pin()
+    url_perm = obtener_url_permanente()
     url_pub = obtener_url_publica()
+    cfg = obtener_config_conexion()
     return {
-        "url_celular": f"http://{ip}:8000/app?pin={pin}",
-        "url_internet": f"{url_pub}/app?pin={pin}" if url_pub else None,
+        "url_celular": f"http://{ip}:8000/app/movil.html?pin={pin}",
+        "url_permanente": f"{url_perm}/app/movil.html?pin={pin}" if url_perm else None,
+        "url_internet": f"{url_pub}/app/movil.html?pin={pin}" if url_pub else None,
+        "url_fija_guardada": cfg.get("url_fija", ""),
+        "tiene_token_tunel": bool(cfg.get("cloudflared_token")),
         "pin": pin,
     }
+
+
+@app.post("/api/config-red")
+def config_red(body: ConfigTunelBody):
+    cfg = guardar_config_conexion(
+        url_fija=body.url_fija,
+        cloudflared_token=body.cloudflared_token,
+        auto_iniciar=body.auto_iniciar,
+    )
+    if body.cloudflared_token:
+        iniciar_tunel_fijo_si_aplica()
+    return {"estado": "ok", "url_fija": cfg.get("url_fija", ""), "pin": cfg.get("pin_acceso")}
+
+
+@app.post("/api/regenerar-pin")
+def api_regenerar_pin():
+    return {"estado": "ok", "pin": regenerar_pin()}
 
 
 @app.post("/api/activar-tunel")
@@ -48,12 +86,12 @@ def activar_tunel():
     if not url_pub:
         return {
             "estado": "no_disponible",
-            "mensaje": "Instala cloudflared en el PC para activar el enlace por internet.",
+            "mensaje": "Configura Tailscale o pega tu URL fija/token permanente para conectar fuera de casa.",
             "url_internet": None,
         }
     return {
         "estado": "ok",
-        "url_internet": f"{url_pub}/app?pin={pin}",
+        "url_internet": f"{url_pub}/app/movil.html?pin={pin}",
         "pin": pin,
     }
 
@@ -74,6 +112,7 @@ def esperar_servidor(url: str):
 def iniciar_aplicacion():
     inicializar_entorno()
     verificar_y_actualizar()
+    iniciar_tunel_fijo_si_aplica()
     ip_local = obtener_ip_local()
     registrar_evento("sistema", f"Aplicacion de escritorio iniciada (http://{ip_local}:8000)")
     hilo_servidor = threading.Thread(target=iniciar_servidor, daemon=True)
@@ -83,8 +122,8 @@ def iniciar_aplicacion():
     webview.create_window(
         title="Generador Local de Informes de Laboratorio",
         url=url_local,
-        width=1100,
-        height=840,
+        width=1140,
+        height=860,
         min_size=(400, 600)
     )
     webview.start()
