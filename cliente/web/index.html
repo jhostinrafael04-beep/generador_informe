@@ -12,31 +12,33 @@
         }
         * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
         body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; line-height: 1.5; }
-        .container { max-width: 800px; margin: 0 auto; }
+        .container { max-width: 860px; margin: 0 auto; }
         header { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
         h1 { margin: 0; font-size: 1.4rem; color: var(--accent); }
         .sub { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
         .badge { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; padding: 4px 12px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
-        .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 24px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 24px; }
         h2 { margin: 0 0 16px; font-size: 1.1rem; color: #fff; }
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-        @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        @media (max-width: 640px) { .grid, .grid-3 { grid-template-columns: 1fr; } }
         .field { margin-bottom: 16px; }
         label { display: block; font-size: 0.85rem; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
-        input[type="text"], textarea { width: 100%; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 0.9rem; }
-        input[type="text"]:focus, textarea:focus { outline: none; border-color: var(--accent); }
+        input[type="text"], select, textarea { width: 100%; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 0.9rem; }
         input[type="file"] { width: 100%; background: var(--input); border: 1px dashed var(--border); border-radius: 8px; padding: 8px; color: var(--muted); font-size: 0.85rem; }
-        .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: 700; font-size: 0.95rem; cursor: pointer; transition: 0.2s; }
+        .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: 700; font-size: 0.92rem; cursor: pointer; }
         .btn-primary { background: var(--accent); color: #022c22; }
-        .btn-primary:hover { background: var(--accent-hover); color: #fff; }
         .btn-word { background: #2563eb; color: #fff; }
         .btn-pdf { background: #e11d48; color: #fff; }
+        .btn-drive { background: #0f766e; color: #fff; }
         .btn-sm { background: #334155; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
         .sec-box { background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 16px; }
         .sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
         .sec-head label { margin: 0; color: var(--accent); }
         .hidden { display: none; }
         .loading { text-align: center; padding: 16px; background: var(--input); border: 1px solid var(--accent); border-radius: 8px; margin-top: 16px; color: var(--accent); font-weight: 600; }
+        .qr-panel { display: flex; align-items: center; gap: 16px; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+        .qr-panel img { width: 96px; height: 96px; background: #fff; padding: 4px; border-radius: 6px; }
     </style>
 </head>
 <body>
@@ -44,17 +46,36 @@
         <header>
             <div>
                 <h1>Generador de Informes Lab</h1>
-                <p class="sub">IA 100% Local (Llama 3 + Moondream) | Red .panal/</p>
+                <p class="sub">Motor local embebido (Qwen2.5 + RapidOCR) | Conexion Celular-PC</p>
             </div>
-            <span class="badge">Servidor PC Activo</span>
+            <span id="badge-red" class="badge">Servidor PC Activo</span>
         </header>
+
+        <div class="qr-panel">
+            <img id="qr-img" src="" alt="QR para celular" class="hidden">
+            <div style="flex: 1; min-width: 220px;">
+                <div style="font-size: 0.85rem; font-weight: 600;">Enviar fotos y videos desde el celular</div>
+                <div id="info-url-movil" style="font-size: 0.8rem; color: var(--muted); word-break: break-all;">Cargando direccion local...</div>
+            </div>
+            <button type="button" class="btn-sm" onclick="activarTunelInternet()">Conectar por Internet (Tunel)</button>
+        </div>
 
         <section class="card">
             <h2>1. Datos y Archivos de la Practica</h2>
             <form id="form-informe">
-                <div class="field">
-                    <label>Tema o Titulo de la Practica *</label>
-                    <input type="text" id="tema" name="tema" required placeholder="Ej. Ley de Ohm y circuitos en serie">
+                <div class="grid">
+                    <div class="field">
+                        <label>Tema o Titulo de la Practica *</label>
+                        <input type="text" id="tema" name="tema" required placeholder="Ej. Ley de Ohm y circuitos en serie">
+                    </div>
+                    <div class="field">
+                        <label>Graficas cientificas en el analisis</label>
+                        <select id="modo_graficas" name="modo_graficas">
+                            <option value="auto" selected>Automatico (solo si los datos lo necesitan)</option>
+                            <option value="siempre">Forzar generacion de graficas</option>
+                            <option value="ninguna">No incluir graficas</option>
+                        </select>
+                    </div>
                 </div>
                 <div class="grid">
                     <div class="field">
@@ -62,90 +83,95 @@
                         <input type="file" id="plantilla" name="plantilla" accept=".docx" required>
                     </div>
                     <div class="field">
-                        <label>Guia de Laboratorio (Opcional)</label>
+                        <label>Guia de Laboratorio (Archivo opcional)</label>
                         <input type="file" id="guia" name="guia" accept=".pdf,.docx,.txt">
                     </div>
                 </div>
-                <div class="grid">
+                <div class="field">
+                    <label>O pega el texto / preguntas de la guia</label>
+                    <textarea id="guia_texto" name="guia_texto" rows="3" placeholder="Pega aqui objetivos o preguntas de la guia..."></textarea>
+                </div>
+                <div class="grid-3">
                     <div class="field">
-                        <label>Fotos de Montajes (Camara/Galeria)</label>
+                        <label>Fotos de Montajes</label>
                         <input type="file" id="fotos_montajes" name="fotos_montajes" accept="image/*" multiple>
                     </div>
                     <div class="field">
-                        <label>Fotos de Apuntes / Tablas (OCR)</label>
+                        <label>Fotos de Apuntes / Tablas</label>
                         <input type="file" id="fotos_apuntes" name="fotos_apuntes" accept="image/*" multiple>
+                    </div>
+                    <div class="field">
+                        <label>Videos de la Practica</label>
+                        <input type="file" id="videos" name="videos" accept="video/*" multiple>
                     </div>
                 </div>
                 <div class="grid">
                     <div class="field">
-                        <label>Archivo de Datos (Excel / CSV)</label>
-                        <input type="file" id="datos_archivo" name="datos_archivo" accept=".xlsx,.xls,.csv">
+                        <label>Archivo de Datos (Excel / CSV / PDF)</label>
+                        <input type="file" id="datos_archivo" name="datos_archivo" accept=".xlsx,.xls,.csv,.pdf,.txt">
                     </div>
                     <div class="field">
-                        <label>Notas o Valores Rapidos</label>
+                        <label>Notas o Valores Copiados</label>
                         <textarea id="datos_texto_manual" name="datos_texto_manual" rows="2" placeholder="Ej. V1=5.02V, I1=0.15A..."></textarea>
                     </div>
                 </div>
-                <button type="submit" id="btn-generar" class="btn btn-primary">Procesar con IA Local y Generar Borrador</button>
+                <button type="submit" id="btn-generar" class="btn btn-primary">Procesar en el PC y Generar Informe</button>
             </form>
             <div id="estado-carga" class="loading hidden">
-                Procesando en tu PC (OCR, Moondream, Bibliografia y Llama 3)...<br>
-                <small style="color: var(--muted); font-weight: normal;">Tarda entre 30 y 90 segundos.</small>
+                Procesando archivos, tablas, graficas y redaccion cientifica en el motor local...
             </div>
         </section>
 
         <section id="seccion-editor" class="card hidden">
             <div class="sec-head" style="margin-bottom: 16px;">
-                <h2 style="margin:0;">2. Vista Previa y Edicion</h2>
+                <h2 style="margin:0;">2. Vista Previa, Edicion y Guardado Final</h2>
                 <span id="badge-proyecto" class="badge">ID: ---</span>
             </div>
+            <div class="sec-box"><div class="sec-head"><label>Resumen</label><button type="button" class="btn-sm" onclick="regenerarSeccion('resumen')">Regenerar</button></div><textarea id="edit-resumen" rows="4"></textarea></div>
+            <div class="sec-box"><div class="sec-head"><label>Palabras clave</label></div><input type="text" id="edit-palabras_clave"></div>
+            <div class="sec-box"><div class="sec-head"><label>Abstract</label><button type="button" class="btn-sm" onclick="regenerarSeccion('abstract')">Regenerar</button></div><textarea id="edit-abstract" rows="4"></textarea></div>
+            <div class="sec-box"><div class="sec-head"><label>Keywords</label></div><input type="text" id="edit-keywords"></div>
+            <div class="sec-box"><div class="sec-head"><label>Introduccion</label><button type="button" class="btn-sm" onclick="regenerarSeccion('introduccion')">Regenerar</button></div><textarea id="edit-introduccion" rows="5"></textarea></div>
+            <div class="sec-box"><div class="sec-head"><label>Marco Teorico (Con Citas Reales)</label><button type="button" class="btn-sm" onclick="regenerarSeccion('marco_teorico')">Regenerar</button></div><textarea id="edit-marco_teorico" rows="7"></textarea></div>
+            <div class="sec-box"><div class="sec-head"><label>Desarrollo Experimental</label><button type="button" class="btn-sm" onclick="regenerarSeccion('desarrollo_experimental')">Regenerar</button></div><textarea id="edit-desarrollo_experimental" rows="5"></textarea></div>
+            <div class="sec-box"><div class="sec-head"><label>Analisis de Resultados</label><button type="button" class="btn-sm" onclick="regenerarSeccion('analisis')">Regenerar</button></div><textarea id="edit-analisis" rows="7"></textarea></div>
+            <div class="sec-box"><div class="sec-head"><label>Conclusiones</label><button type="button" class="btn-sm" onclick="regenerarSeccion('conclusiones')">Regenerar</button></div><textarea id="edit-conclusiones" rows="5"></textarea></div>
+            <div class="sec-box"><div class="sec-head"><label>Respuestas a Preguntas de la Guia</label><button type="button" class="btn-sm" onclick="regenerarSeccion('preguntas_guia')">Regenerar</button></div><textarea id="edit-preguntas_guia" rows="5"></textarea></div>
+            <div class="sec-box"><div class="sec-head"><label>Referencias Bibliograficas (APA)</label></div><textarea id="edit-bibliografia" rows="4"></textarea></div>
 
-            <div class="sec-box">
-                <div class="sec-head"><label>Resumen</label><button type="button" class="btn-sm" onclick="regenerarSeccion('resumen')">Regenerar</button></div>
-                <textarea id="edit-resumen" rows="4"></textarea>
-            </div>
-            <div class="sec-box">
-                <div class="sec-head"><label>Palabras clave</label></div>
-                <input type="text" id="edit-palabras_clave">
-            </div>
-            <div class="sec-box">
-                <div class="sec-head"><label>Abstract</label><button type="button" class="btn-sm" onclick="regenerarSeccion('abstract')">Regenerar</button></div>
-                <textarea id="edit-abstract" rows="4"></textarea>
-            </div>
-            <div class="sec-box">
-                <div class="sec-head"><label>Keywords</label></div>
-                <input type="text" id="edit-keywords">
-            </div>
-            <div class="sec-box">
-                <div class="sec-head"><label>Introduccion</label><button type="button" class="btn-sm" onclick="regenerarSeccion('introduccion')">Regenerar</button></div>
-                <textarea id="edit-introduccion" rows="5"></textarea>
-            </div>
-            <div class="sec-box">
-                <div class="sec-head"><label>Marco Teorico (Con Citas Reales)</label><button type="button" class="btn-sm" onclick="regenerarSeccion('marco_teorico')">Regenerar</button></div>
-                <textarea id="edit-marco_teorico" rows="7"></textarea>
-            </div>
-            <div class="sec-box">
-                <div class="sec-head"><label>Analisis de Resultados</label><button type="button" class="btn-sm" onclick="regenerarSeccion('analisis')">Regenerar</button></div>
-                <textarea id="edit-analisis" rows="7"></textarea>
-            </div>
-            <div class="sec-box">
-                <div class="sec-head"><label>Conclusiones</label><button type="button" class="btn-sm" onclick="regenerarSeccion('conclusiones')">Regenerar</button></div>
-                <textarea id="edit-conclusiones" rows="5"></textarea>
-            </div>
-            <div class="sec-box">
-                <div class="sec-head"><label>Referencias Bibliograficas (APA)</label></div>
-                <textarea id="edit-bibliografia" rows="4"></textarea>
-            </div>
-
-            <div class="grid">
+            <div class="grid" style="margin-bottom: 12px;">
                 <button type="button" class="btn btn-word" onclick="descargarInforme('docx')">Descargar Word (.docx)</button>
                 <button type="button" class="btn btn-pdf" onclick="descargarInforme('pdf')">Descargar PDF (.pdf)</button>
+            </div>
+            <div class="grid">
+                <button type="button" class="btn btn-drive" onclick="guardarEnDrive('docx')">Guardar Word en Google Drive</button>
+                <button type="button" class="btn btn-drive" onclick="guardarEnDrive('pdf')">Guardar PDF en Google Drive</button>
             </div>
         </section>
     </div>
 
     <script>
         let proyectoActualId = "";
+        const paramsUrl = new URLSearchParams(window.location.search);
+        const pinAcceso = paramsUrl.get("pin") || "";
+
+        function construirFormExportacion(formato) {
+            const fd = new FormData();
+            fd.append("proyecto_id", proyectoActualId); fd.append("formato", formato);
+            fd.append("resumen", document.getElementById("edit-resumen").value);
+            fd.append("palabras_clave", document.getElementById("edit-palabras_clave").value);
+            fd.append("abstract", document.getElementById("edit-abstract").value);
+            fd.append("keywords", document.getElementById("edit-keywords").value);
+            fd.append("introduccion", document.getElementById("edit-introduccion").value);
+            fd.append("marco_teorico", document.getElementById("edit-marco_teorico").value);
+            fd.append("desarrollo_experimental", document.getElementById("edit-desarrollo_experimental").value);
+            fd.append("analisis", document.getElementById("edit-analisis").value);
+            fd.append("conclusiones", document.getElementById("edit-conclusiones").value);
+            fd.append("preguntas_guia", document.getElementById("edit-preguntas_guia").value);
+            fd.append("bibliografia", document.getElementById("edit-bibliografia").value);
+            return fd;
+        }
+
         document.getElementById("form-informe").addEventListener("submit", async (e) => {
             e.preventDefault();
             const btn = document.getElementById("btn-generar");
@@ -153,9 +179,13 @@
             btn.disabled = true; estado.classList.remove("hidden");
             const formData = new FormData(e.target);
             try {
-                const resp = await fetch("/api/generar-borrador", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
-                if (!resp.ok) throw new Error("Error en el servidor al procesar.");
+                const resp = await fetch("/api/generar-borrador", {
+                    method: "POST",
+                    headers: { "X-Agente-ID": "cliente-movil-local", "X-Pin-Acceso": pinAcceso },
+                    body: formData
+                });
                 const data = await resp.json();
+                if (!resp.ok) throw new Error(data.detail || "Error al procesar.");
                 const proy = data.proyecto;
                 proyectoActualId = proy.id;
                 document.getElementById("badge-proyecto").textContent = `ID: ${proy.id}`;
@@ -165,8 +195,10 @@
                 document.getElementById("edit-keywords").value = proy.borrador.keywords || "";
                 document.getElementById("edit-introduccion").value = proy.borrador.introduccion || "";
                 document.getElementById("edit-marco_teorico").value = proy.borrador.marco_teorico || "";
+                document.getElementById("edit-desarrollo_experimental").value = proy.borrador.desarrollo_experimental || "";
                 document.getElementById("edit-analisis").value = proy.borrador.analisis || "";
                 document.getElementById("edit-conclusiones").value = proy.borrador.conclusiones || "";
+                document.getElementById("edit-preguntas_guia").value = proy.borrador.preguntas_guia || "";
                 document.getElementById("edit-bibliografia").value = proy.borrador.bibliografia || "";
                 document.getElementById("seccion-editor").classList.remove("hidden");
                 document.getElementById("seccion-editor").scrollIntoView({ behavior: "smooth" });
@@ -180,9 +212,11 @@
             if (instruccion === null) return;
             const campo = document.getElementById(`edit-${seccion}`);
             const textoPrevio = campo.value;
-            campo.value = "Regenerando con Llama 3..."; campo.disabled = true;
+            campo.value = "Regenerando..."; campo.disabled = true;
             const formData = new FormData();
-            formData.append("proyecto_id", proyectoActualId); formData.append("seccion", seccion); formData.append("instruccion_extra", instruccion);
+            formData.append("proyecto_id", proyectoActualId);
+            formData.append("seccion", seccion);
+            formData.append("instruccion_extra", instruccion);
             try {
                 const resp = await fetch("/api/regenerar-seccion", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
                 if (!resp.ok) throw new Error("No se pudo regenerar.");
@@ -194,20 +228,9 @@
 
         async function descargarInforme(formato) {
             if (!proyectoActualId) return;
-            const formData = new FormData();
-            formData.append("proyecto_id", proyectoActualId); formData.append("formato", formato);
-            formData.append("resumen", document.getElementById("edit-resumen").value);
-            formData.append("palabras_clave", document.getElementById("edit-palabras_clave").value);
-            formData.append("abstract", document.getElementById("edit-abstract").value);
-            formData.append("keywords", document.getElementById("edit-keywords").value);
-            formData.append("introduccion", document.getElementById("edit-introduccion").value);
-            formData.append("marco_teorico", document.getElementById("edit-marco_teorico").value);
-            formData.append("analisis", document.getElementById("edit-analisis").value);
-            formData.append("conclusiones", document.getElementById("edit-conclusiones").value);
-            formData.append("bibliografia", document.getElementById("edit-bibliografia").value);
             try {
-                const resp = await fetch("/api/exportar", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
-                if (!resp.ok) throw new Error("Error al exportar.");
+                const resp = await fetch("/api/exportar", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: construirFormExportacion(formato) });
+                if (!resp.ok) { const errData = await resp.json().catch(() => ({})); throw new Error(errData.detail || "Error al exportar."); }
                 const blob = await resp.blob();
                 const url = window.URL.createObjectURL(blob);
                 const a = document.createElement("a");
@@ -216,10 +239,41 @@
                 window.URL.revokeObjectURL(url);
             } catch (err) { alert("Error: " + err.message); }
         }
-                fetch("/api/info-red").then(r => r.json()).then(d => {
-            document.querySelector(".badge").textContent = `Celular: ${d.url_celular}`;
-        }).catch(() => {});
 
+        async function guardarEnDrive(formato) {
+            if (!proyectoActualId) return;
+            if (!confirm(`Se abrira el navegador para elegir la cuenta de Google Drive y guardar el informe en formato ${formato.toUpperCase()}. ¿Continuar?`)) return;
+            try {
+                const resp = await fetch("/api/guardar-drive", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: construirFormExportacion(formato) });
+                const data = await resp.json();
+                if (!resp.ok) throw new Error(data.detail || "Error al guardar en Drive.");
+                alert(`Guardado en Google Drive: ${data.archivo.nombre}`);
+            } catch (err) { alert("Error: " + err.message); }
+        }
+
+        function mostrarQr(url) {
+            const img = document.getElementById("qr-img");
+            img.src = `/api/qr-movil?url=${encodeURIComponent(url)}`;
+            img.classList.remove("hidden");
+        }
+
+        async function activarTunelInternet() {
+            const resp = await fetch("/api/activar-tunel", { method: "POST" });
+            const d = await resp.json();
+            if (d.url_internet) {
+                document.getElementById("info-url-movil").textContent = `Internet (fuera de casa): ${d.url_internet} | PIN: ${d.pin}`;
+                mostrarQr(d.url_internet);
+            } else {
+                alert(d.mensaje || "No se pudo abrir el tunel de internet.");
+            }
+        }
+
+        fetch("/api/info-red").then(r => r.json()).then(d => {
+            const urlMostrar = d.url_internet || d.url_celular;
+            document.getElementById("badge-red").textContent = `PIN Celular: ${d.pin}`;
+            document.getElementById("info-url-movil").textContent = `Wi-Fi local: ${d.url_celular}`;
+            mostrarQr(urlMostrar);
+        }).catch(() => {});
     </script>
 </body>
 </html>
