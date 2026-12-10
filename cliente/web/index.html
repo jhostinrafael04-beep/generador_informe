@@ -49,8 +49,13 @@
                 <h1>Generador de Informes Lab</h1>
                 <p class="sub">Motor local embebido (Qwen2.5 + RapidOCR) | App Movil Permanente</p>
             </div>
-            <span id="badge-red" class="badge">PIN Fijo: ---</span>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span id="badge-version" class="badge" style="background:#1e293b; color:#cbd5e1; border-color:#475569;">v---</span>
+                <button type="button" id="btn-actualizar-app" class="btn-sm" style="background:#2563eb; font-weight:700; padding:6px 12px;" onclick="verificarOActualizarApp()">Buscar actualizacion (GitHub)</button>
+                <span id="badge-red" class="badge">PIN Fijo: ---</span>
+            </div>
         </header>
+        <div id="aviso-actualizacion" class="hidden" style="background:#064e3b; border:1px solid #10b981; color:#ecfdf5; border-radius:8px; padding:10px 14px; margin-bottom:16px; font-size:0.84rem;"></div>
 
         <div class="qr-panel">
             <img id="qr-img" src="" alt="QR App Celular" class="hidden">
@@ -59,12 +64,12 @@
                 <div id="info-url-movil" style="font-size: 0.8rem; color: var(--muted); word-break: break-all; margin-bottom: 8px;">Cargando direccion...</div>
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                     <button type="button" class="btn-sm" onclick="copiarEnlaceMovil()">Copiar enlace App</button>
-                    <button type="button" class="btn-sm" style="background:#0f766e;" onclick="activarTailscale()">Activar Tailscale (1 clic)</button>
+                    <button type="button" id="btn-tailscale" class="btn-sm" style="background:#0f766e;" onclick="activarTailscale()">Activar Tailscale (1 clic)</button>
                     <button type="button" class="btn-sm" onclick="toggleConfigPermanente()">Configurar URL permanente</button>
                     <button type="button" class="btn-sm" onclick="regenerarPinFijo()">Cambiar PIN</button>
                 </div>
                 <div id="box-config-perm" class="hidden" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);">
-                    <label>URL fija (ej. Tailscale https://pc.tailXXXX.ts.net o dominio propio)</label>
+                    <label>URL fija (ej. Tailscale http://pc.tailXXXX.ts.net:8000 o https://...)</label>
                     <input type="url" id="input-url-fija" placeholder="https://tu-pc.tailXXXX.ts.net" style="margin-bottom:8px;">
                     <label>Token opcional de Cloudflare Named Tunnel</label>
                     <input type="text" id="input-cf-token" placeholder="Opcional si usas dominio fijo con Cloudflare" style="margin-bottom:8px;">
@@ -166,7 +171,6 @@
             <div class="sec-box"><div class="sec-head"><label>Conclusiones</label><button type="button" class="btn-sm" onclick="regenerarSeccion('conclusiones')">Regenerar</button></div><textarea id="edit-conclusiones" rows="5"></textarea></div>
             <div class="sec-box"><div class="sec-head"><label>Respuestas a Preguntas de la Guia</label><button type="button" class="btn-sm" onclick="regenerarSeccion('preguntas_guia')">Regenerar</button></div><textarea id="edit-preguntas_guia" rows="5"></textarea></div>
             <div class="sec-box"><div class="sec-head"><label>Referencias Bibliograficas (APA)</label></div><textarea id="edit-bibliografia" rows="4"></textarea></div>
-
             <div class="grid" style="margin-bottom: 12px;">
                 <button type="button" class="btn btn-word" onclick="descargarInforme('docx')">Descargar Word (.docx)</button>
                 <button type="button" class="btn btn-pdf" onclick="descargarInforme('pdf')">Descargar PDF (.pdf)</button>
@@ -181,6 +185,7 @@
     <script>
         let proyectoActualId = "";
         let urlMovilActual = "";
+        let estadoUpdateCache = null;
 
         function construirFormExportacion(formato) {
             const fd = new FormData();
@@ -291,17 +296,24 @@
         }
 
         async function activarTailscale() {
+            const btn = document.getElementById("btn-tailscale");
+            const txtOriginal = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = "Activando Tailscale...";
             try {
                 const resp = await fetch("/api/instalar-tailscale", { method: "POST" });
                 const d = await resp.json();
                 if (d.estado === "ok") {
-                    cargarInfoRed();
+                    await cargarInfoRed();
                     alert("Tailscale activado con direccion permanente: " + d.url);
                 } else {
                     alert(d.mensaje || "Completa la instalacion o inicio de sesion de Tailscale.");
                 }
             } catch (err) {
                 alert("Error activando Tailscale: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = txtOriginal;
             }
         }
 
@@ -369,8 +381,94 @@
             cargarBandejaMovil();
         }
 
+        function pintarEstadoActualizacion(d) {
+            estadoUpdateCache = d;
+            const badge = document.getElementById("badge-version");
+            const btn = document.getElementById("btn-actualizar-app");
+            const aviso = document.getElementById("aviso-actualizacion");
+
+            if (d.version_actual) {
+                badge.textContent = `v${d.version_actual}`;
+            }
+
+            if (d.estado === "disponible") {
+                btn.textContent = `Actualizar a v${d.ultima_version}`;
+                btn.style.background = "var(--accent)";
+                btn.style.color = "#022c22";
+                aviso.textContent = `Nueva version v${d.ultima_version} disponible en GitHub.${d.notas ? " Notas: " + d.notas : ""}`;
+                aviso.classList.remove("hidden");
+            } else {
+                btn.textContent = "Buscar actualizacion (GitHub)";
+                btn.style.background = "#2563eb";
+                btn.style.color = "#ffffff";
+                aviso.classList.add("hidden");
+            }
+        }
+
+        async function comprobarActualizacionSilenciosa() {
+            try {
+                const d = await fetch("/api/actualizacion/estado").then(r => r.json());
+                pintarEstadoActualizacion(d);
+            } catch {}
+        }
+
+        async function verificarOActualizarApp() {
+            const btn = document.getElementById("btn-actualizar-app");
+            const aviso = document.getElementById("aviso-actualizacion");
+            btn.disabled = true;
+            btn.textContent = "Consultando GitHub...";
+
+            try {
+                const d = await fetch("/api/actualizacion/estado").then(r => r.json());
+                pintarEstadoActualizacion(d);
+
+                if (d.estado === "error") {
+                    alert(d.mensaje || "No se pudo consultar GitHub.");
+                    return;
+                }
+
+                if (d.estado !== "disponible") {
+                    alert(d.mensaje || `Ya tienes la ultima version (v${d.version_actual}).`);
+                    return;
+                }
+
+                if (!d.puede_autoinstalar) {
+                    alert(`${d.mensaje}\n\nDescargala desde tu GitHub Releases:\n${d.url_release}`);
+                    return;
+                }
+
+                const confirmar = confirm(
+                    `Hay una nueva version en GitHub (v${d.ultima_version}).\n\n` +
+                    `¿Descargar e instalar automaticamente ahora?\n` +
+                    `(Tus informes, configuracion y modelos locales se conservaran y la app se reiniciara sola.)`
+                );
+                if (!confirmar) return;
+
+                btn.textContent = "Descargando e instalando...";
+                aviso.textContent = "Descargando actualizacion desde GitHub... No cierres la aplicacion.";
+                aviso.classList.remove("hidden");
+
+                const resInst = await fetch("/api/actualizacion/instalar", { method: "POST" }).then(r => r.json());
+                if (resInst.estado === "reiniciando") {
+                    btn.textContent = "Reiniciando...";
+                    aviso.textContent = resInst.mensaje || "Actualizacion aplicada. Reiniciando...";
+                    return;
+                }
+
+                alert(resInst.mensaje || "No se pudo instalar la actualizacion automaticamente.");
+            } catch (err) {
+                alert("Error verificando actualizacion: " + err.message);
+            } finally {
+                if (!btn.textContent.includes("Reiniciando")) {
+                    btn.disabled = false;
+                    if (estadoUpdateCache) pintarEstadoActualizacion(estadoUpdateCache);
+                }
+            }
+        }
+
         cargarInfoRed();
         cargarBandejaMovil();
+        comprobarActualizacionSilenciosa();
         setInterval(cargarBandejaMovil, 10000);
     </script>
 </body>
