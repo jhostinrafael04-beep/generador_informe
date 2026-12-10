@@ -25,7 +25,7 @@
         @media (max-width: 640px) { .grid, .grid-3 { grid-template-columns: 1fr; } }
         .field { margin-bottom: 16px; }
         label { display: block; font-size: 0.85rem; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
-        input[type="text"], input[type="url"], select, textarea { width: 100%; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 0.9rem; }
+        input[type="text"], input[type="url"], input[type="password"], select, textarea { width: 100%; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 0.9rem; }
         input[type="file"] { width: 100%; background: var(--input); border: 1px dashed var(--border); border-radius: 8px; padding: 8px; color: var(--muted); font-size: 0.85rem; }
         .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: 700; font-size: 0.92rem; cursor: pointer; }
         .btn-primary { background: var(--accent); color: #022c22; }
@@ -53,11 +53,25 @@
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span id="badge-version" class="badge" style="background:#1e293b; color:#cbd5e1; border-color:#475569;">v---</span>
                 <button type="button" id="btn-actualizar-app" class="btn-sm" style="background:#2563eb; font-weight:700; padding:6px 12px;" onclick="verificarOActualizarApp()">Buscar actualizacion (GitHub)</button>
+                <button type="button" id="btn-token-github" class="btn-sm" onclick="toggleTokenGithub()">Token GitHub</button>
                 <span id="badge-red" class="badge">PIN Fijo: ---</span>
             </div>
         </header>
 
         <div id="aviso-actualizacion" class="hidden" style="background:#064e3b; border:1px solid #10b981; color:#ecfdf5; border-radius:8px; padding:10px 14px; margin-bottom:16px; font-size:0.84rem;"></div>
+
+        <div id="box-token-github" class="card hidden" style="padding:14px 16px; margin-bottom:16px;">
+            <label for="input-token-github">Token de lectura de GitHub (Fine-grained PAT con Contents: Read-only para repositorio privado)</label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <input type="password" id="input-token-github" placeholder="github_pat_... (se guarda solo en .panal/llave_github.dat en tu PC)" style="flex:1; min-width:220px;">
+                <button type="button" class="btn-sm" style="background:var(--accent); color:#022c22; font-weight:700; padding:10px 14px;" onclick="guardarTokenGithub(false)">Guardar y Verificar</button>
+                <button type="button" class="btn-sm" style="padding:10px 12px;" onclick="guardarTokenGithub(true)">Quitar</button>
+                <button type="button" class="btn-sm" style="padding:10px 12px;" onclick="toggleTokenGithub()">Cerrar</button>
+            </div>
+            <div id="estado-token-github" style="font-size:0.78rem; color:var(--muted); margin-top:6px;">
+                Este token permite actualizar la app de PC y enviar las nuevas versiones de LabMovil.apk al celular manteniendo el repo privado.
+            </div>
+        </div>
 
         <div class="qr-panel">
             <img id="qr-img" src="" alt="QR App Celular" class="hidden">
@@ -450,6 +464,59 @@
             cargarBandejaMovil();
         }
 
+        function actualizarBotonToken(configurado) {
+            const btn = document.getElementById("btn-token-github");
+            if (configurado) {
+                btn.textContent = "Token GitHub (OK)";
+                btn.style.background = "#0f766e";
+            } else {
+                btn.textContent = "Token GitHub";
+                btn.style.background = "#334155";
+            }
+        }
+
+        function toggleTokenGithub() {
+            document.getElementById("box-token-github").classList.toggle("hidden");
+        }
+
+        async function cargarEstadoTokenGithub() {
+            try {
+                const d = await fetch("/api/actualizacion/token").then(r => r.json());
+                actualizarBotonToken(Boolean(d.configurado));
+            } catch {}
+        }
+
+        async function guardarTokenGithub(borrar = false) {
+            const input = document.getElementById("input-token-github");
+            const estado = document.getElementById("estado-token-github");
+            const token = borrar ? "" : input.value.trim();
+            if (!borrar && !token) {
+                estado.textContent = "Pega tu token de GitHub antes de guardar.";
+                return;
+            }
+            estado.textContent = borrar ? "Quitando token..." : "Guardando y probando acceso al repositorio privado...";
+            try {
+                const resp = await fetch("/api/actualizacion/token", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ token })
+                });
+                const d = await resp.json();
+                if (!resp.ok) throw new Error(d.detail || "No se pudo guardar el token.");
+                actualizarBotonToken(Boolean(d.configurado));
+                input.value = "";
+                if (d.actualizacion) {
+                    pintarEstadoActualizacion(d.actualizacion);
+                    estado.textContent = d.actualizacion.mensaje || "Token actualizado.";
+                    if (d.actualizacion.estado !== "requiere_token" && d.actualizacion.estado !== "error") {
+                        document.getElementById("box-token-github").classList.add("hidden");
+                    }
+                }
+            } catch (err) {
+                estado.textContent = "Error: " + err.message;
+            }
+        }
+
         function pintarEstadoActualizacion(d) {
             estadoUpdateCache = d;
             const badge = document.getElementById("badge-version");
@@ -458,11 +525,24 @@
             if (d.version_actual) {
                 badge.textContent = `v${d.version_actual}`;
             }
+            if (typeof d.tiene_token === "boolean") {
+                actualizarBotonToken(d.tiene_token);
+            }
             if (d.estado === "disponible") {
                 btn.textContent = `Actualizar a v${d.ultima_version}`;
                 btn.style.background = "var(--accent)";
                 btn.style.color = "#022c22";
+                aviso.style.background = "#064e3b";
+                aviso.style.borderColor = "#10b981";
                 aviso.textContent = `Nueva version v${d.ultima_version} disponible en GitHub.${d.notas ? " Notas: " + d.notas : ""}`;
+                aviso.classList.remove("hidden");
+            } else if (d.estado === "requiere_token") {
+                btn.textContent = "Buscar actualizacion (GitHub)";
+                btn.style.background = "#b45309";
+                btn.style.color = "#ffffff";
+                aviso.style.background = "#78350f";
+                aviso.style.borderColor = "#f59e0b";
+                aviso.textContent = d.mensaje || "Repositorio privado: configura tu Token GitHub para buscar actualizaciones.";
                 aviso.classList.remove("hidden");
             } else {
                 btn.textContent = "Buscar actualizacion (GitHub)";
@@ -487,6 +567,11 @@
             try {
                 const d = await fetch("/api/actualizacion/estado").then(r => r.json());
                 pintarEstadoActualizacion(d);
+                if (d.estado === "requiere_token") {
+                    document.getElementById("box-token-github").classList.remove("hidden");
+                    document.getElementById("input-token-github").focus();
+                    return;
+                }
                 if (d.estado === "error") {
                     alert(d.mensaje || "No se pudo consultar GitHub.");
                     return;
@@ -529,6 +614,7 @@
 
         cargarInfoRed();
         cargarBandejaMovil();
+        cargarEstadoTokenGithub();
         comprobarActualizacionSilenciosa();
         setInterval(cargarBandejaMovil, 10000);
     </script>
