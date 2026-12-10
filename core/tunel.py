@@ -13,9 +13,9 @@ from typing import Optional
 from core.configuracion import BASE_DIR, PANAL_DIR
 
 RUTA_CONFIG_TUNEL = PANAL_DIR / "tunel.dat"
-
 _proceso_tunel: Optional[subprocess.Popen] = None
 _url_publica: Optional[str] = None
+_CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def _ruta_recurso(nombre: str) -> Optional[Path]:
@@ -39,7 +39,6 @@ def _leer_config_tunel() -> dict:
                     return data
         except Exception:
             pass
-
     config_default = {
         "pin_acceso": f"{secrets.randbelow(900000) + 100000}",
         "url_fija": "",
@@ -94,19 +93,41 @@ def _buscar_tailscale() -> Optional[str]:
     return None
 
 
+def _run_quiet(cmd: list[str], timeout: int = 6):
+    return subprocess.run(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        creationflags=_CREATE_NO_WINDOW,
+    )
+
+
 def asegurar_tailscale_serve(puerto: int = 8000):
-    binario = _buscar_tailscale()
-    if not binario:
-        return
-    try:
-        serve_res = subprocess.run([binario, "serve", "status"], capture_output=True, text=True, timeout=3)
-        if serve_res.returncode == 0 and f":{puerto}" not in serve_res.stdout:
-            subprocess.run([binario, "serve", "--bg", str(puerto)], capture_output=True, text=True, timeout=5)
-    except Exception:
-        pass
+    def _tarea():
+        binario = _buscar_tailscale()
+        if not binario:
+            return
+        try:
+            res = _run_quiet([binario, "status", "--json"], timeout=3)
+            if res.returncode != 0 or json.loads(res.stdout).get("BackendState") != "Running":
+                return
+            serve_res = _run_quiet([binario, "serve", "status"], timeout=3)
+            if serve_res.returncode == 0 and f":{puerto}" not in serve_res.stdout:
+                _run_quiet([binario, "serve", "--bg", str(puerto)], timeout=5)
+        except Exception:
+            pass
+
+    threading.Thread(target=_tarea, daemon=True).start()
 
 
 def instalar_y_activar_tailscale(puerto: int = 8000) -> dict:
+    url_existente = detectar_tailscale()
+    if url_existente:
+        asegurar_tailscale_serve(puerto)
+        return {"estado": "ok", "url": url_existente}
+
     binario = _buscar_tailscale()
     if not binario:
         instalador = _ruta_recurso("tailscale-setup.exe")
@@ -127,16 +148,26 @@ def instalar_y_activar_tailscale(puerto: int = 8000) -> dict:
         }
 
     try:
-        subprocess.run([binario, "up"], timeout=90, check=False)
-        subprocess.run([binario, "serve", "--bg", str(puerto)], capture_output=True, text=True, timeout=8)
-    except Exception as e:
-        return {"estado": "error", "mensaje": str(e)}
+        subprocess.run(
+            [binario, "up"],
+            stdin=subprocess.DEVNULL,
+            timeout=15,
+            check=False,
+            creationflags=_CREATE_NO_WINDOW,
+        )
+    except Exception:
+        pass
+
+    try:
+        _run_quiet([binario, "serve", "--bg", str(puerto)], timeout=5)
+    except Exception:
+        pass
 
     url = detectar_tailscale()
     if not url:
         return {
             "estado": "pendiente_login",
-            "mensaje": "Completa el inicio de sesion en Tailscale que se abrio en tu navegador y vuelve a intentar.",
+            "mensaje": "Completa el inicio de sesion en Tailscale que se abrio en tu navegador (o en el icono de la bandeja del sistema) y vuelve a pulsar Activar Tailscale.",
         }
     return {"estado": "ok", "url": url}
 
@@ -146,7 +177,7 @@ def detectar_tailscale() -> Optional[str]:
     if not binario:
         return None
     try:
-        res = subprocess.run([binario, "status", "--json"], capture_output=True, text=True, timeout=3)
+        res = _run_quiet([binario, "status", "--json"], timeout=3)
         if res.returncode != 0:
             return None
         info = json.loads(res.stdout)
@@ -155,10 +186,12 @@ def detectar_tailscale() -> Optional[str]:
         self_node = info.get("Self", {})
         dns_name = (self_node.get("DNSName") or "").rstrip(".")
         ips = self_node.get("TailscaleIPs") or []
-
-        serve_res = subprocess.run([binario, "serve", "status"], capture_output=True, text=True, timeout=2)
-        if serve_res.returncode == 0 and dns_name and "https://" in serve_res.stdout:
-            return f"https://{dns_name}"
+        try:
+            serve_res = _run_quiet([binario, "serve", "status"], timeout=2)
+            if serve_res.returncode == 0 and dns_name and "https://" in serve_res.stdout:
+                return f"https://{dns_name}"
+        except Exception:
+            pass
         if dns_name:
             return f"http://{dns_name}:8000"
         if ips:
@@ -192,6 +225,7 @@ def iniciar_tunel_fijo_si_aplica() -> Optional[str]:
         [binario, "tunnel", "run", "--token", token],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        creationflags=_CREATE_NO_WINDOW,
     )
     return obtener_url_permanente()
 
@@ -203,16 +237,15 @@ def iniciar_tunel_internet(puerto: int = 8000) -> Optional[str]:
         return permanente
     if _url_publica:
         return _url_publica
-
     binario = shutil.which("cloudflared")
     if not binario:
         return None
-
     _proceso_tunel = subprocess.Popen(
         [binario, "tunnel", "--url", f"http://localhost:{puerto}"],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        creationflags=_CREATE_NO_WINDOW,
     )
 
     def _leer_salida():
