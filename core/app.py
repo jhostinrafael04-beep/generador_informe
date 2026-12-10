@@ -1,8 +1,11 @@
 import os
+import platform
 import sys
 import time
 import socket
+import subprocess
 import threading
+from pathlib import Path
 import requests
 import uvicorn
 import webview
@@ -49,6 +52,43 @@ def obtener_ip_local() -> str:
         return ip
     except Exception:
         return "127.0.0.1"
+
+
+def registrar_en_menu_inicio_windows():
+    if platform.system() != "Windows" or not getattr(sys, "frozen", False):
+        return
+    try:
+        appdata = os.environ.get("APPDATA")
+        if not appdata:
+            return
+        carpeta_programas = Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        carpeta_programas.mkdir(parents=True, exist_ok=True)
+        ruta_lnk = carpeta_programas / "Generador de Informes Lab.lnk"
+        exe_path = str(Path(sys.executable).resolve())
+        work_dir = str(Path(sys.executable).resolve().parent)
+
+        lnk_ps = str(ruta_lnk).replace("'", "''")
+        exe_ps = exe_path.replace("'", "''")
+        dir_ps = work_dir.replace("'", "''")
+
+        ps_script = (
+            "$ws = New-Object -ComObject WScript.Shell; "
+            f"$sc = $ws.CreateShortcut('{lnk_ps}'); "
+            f"$sc.TargetPath = '{exe_ps}'; "
+            f"$sc.WorkingDirectory = '{dir_ps}'; "
+            f"$sc.IconLocation = '{exe_ps},0'; "
+            "$sc.Description = 'Generador Local de Informes de Laboratorio'; "
+            "$sc.Save()"
+        )
+        subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except Exception:
+        pass
 
 
 @app.get("/api/info-red")
@@ -133,6 +173,7 @@ def esperar_servidor(url: str):
 def iniciar_aplicacion():
     inicializar_entorno()
     verificar_y_actualizar()
+    threading.Thread(target=registrar_en_menu_inicio_windows, daemon=True).start()
     iniciar_tunel_fijo_si_aplica()
     asegurar_tailscale_serve(8000)
     ip_local = obtener_ip_local()
