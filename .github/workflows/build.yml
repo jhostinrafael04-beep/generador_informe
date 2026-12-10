@@ -74,13 +74,21 @@ jobs:
     - name: Empaquetar carpeta en ZIP
       run: Compress-Archive -Path dist/GeneradorInformes/* -DestinationPath dist/GeneradorInformes-Windows.zip
 
-    - name: Subir artefacto Windows
-      uses: actions/upload-artifact@v4
+    - name: Leer version desde version.json
+      id: leer_version
+      run: |
+        $v = (Get-Content version.json -Raw | ConvertFrom-Json).version
+        Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$v"
+
+    - name: Publicar ZIP de Windows en Release
+      uses: softprops/action-gh-release@v2
       with:
-        name: GeneradorInformes-Windows
-        path: dist/GeneradorInformes-Windows.zip
+        tag_name: v${{ steps.leer_version.outputs.version }}
+        name: Version ${{ steps.leer_version.outputs.version }}
+        files: dist/GeneradorInformes-Windows.zip
 
   build-apk:
+    needs: build-exe
     runs-on: ubuntu-latest
     steps:
     - name: Descargar codigo del repositorio
@@ -105,8 +113,24 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
+    - name: Configurar firma fija de Android (si hay secreto)
+      env:
+        ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      run: |
+        if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$GITHUB_WORKSPACE/movil_apk/release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/movil_apk/release.jks" >> "$GITHUB_ENV"
+          echo "Firma fija de Android activada."
+        else
+          echo "Sin secreto ANDROID_KEYSTORE_BASE64; se compilara APK debug temporal."
+        fi
+
     - name: Preparar proyecto Android con Capacitor
       working-directory: movil_apk
+      env:
+        ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
       run: |
         python3 preparar_android.py --pre
         npm install
@@ -116,45 +140,27 @@ jobs:
 
     - name: Compilar APK de Android
       working-directory: movil_apk/android
+      env:
+        ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
       run: |
         chmod +x gradlew
-        ./gradlew assembleDebug --no-daemon
-        cp app/build/outputs/apk/debug/app-debug.apk ../LabMovil.apk
-
-    - name: Subir artefacto APK
-      uses: actions/upload-artifact@v4
-      with:
-        name: LabMovil-APK
-        path: movil_apk/LabMovil.apk
-
-  release:
-    needs: [build-exe, build-apk]
-    runs-on: ubuntu-latest
-    steps:
-    - name: Descargar codigo del repositorio
-      uses: actions/checkout@v4
+        if [ -n "$ANDROID_KEYSTORE_PATH" ] && [ -f "$ANDROID_KEYSTORE_PATH" ]; then
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../LabMovil.apk
+        else
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../LabMovil.apk
+        fi
 
     - name: Leer version desde version.json
       id: leer_version
       run: echo "version=$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')" >> "$GITHUB_OUTPUT"
 
-    - name: Descargar artefacto Windows
-      uses: actions/download-artifact@v4
-      with:
-        name: GeneradorInformes-Windows
-        path: release_assets
-
-    - name: Descargar artefacto APK
-      uses: actions/download-artifact@v4
-      with:
-        name: LabMovil-APK
-        path: release_assets
-
-    - name: Publicar Release en GitHub (EXE + APK)
+    - name: Publicar APK en Release
       uses: softprops/action-gh-release@v2
       with:
         tag_name: v${{ steps.leer_version.outputs.version }}
         name: Version ${{ steps.leer_version.outputs.version }}
-        files: |
-          release_assets/GeneradorInformes-Windows.zip
-          release_assets/LabMovil.apk
+        files: movil_apk/LabMovil.apk
