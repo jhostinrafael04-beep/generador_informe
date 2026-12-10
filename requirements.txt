@@ -9,3 +9,11 @@ openpyxl
 pandas
 pypdf
 pywebview
+llama-cpp-python
+huggingface-hub
+opencv-python-headless
+matplotlib
+numpy
+qrcode[pil]
+google-api-python-client
+google-auth-oauthlib
