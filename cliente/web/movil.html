@@ -76,6 +76,7 @@
             <h2>Capturar y Enviar al PC</h2>
             <label>Nombre de la practica (opcional)</label>
             <input type="text" id="practica" placeholder="Ej. Ley de Ohm - Grupo 2">
+
             <label>Nota o medicion rapida</label>
             <textarea id="nota" rows="2" placeholder="Ej. Lectura multimetro 5.02 V, R=470 ohm..."></textarea>
 
@@ -94,7 +95,6 @@
 
             <input id="input-foto-montaje" type="file" accept="image/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'montaje'); this.value='';">
             <input id="input-foto-apuntes" type="file" accept="image/*" capture="environment" class="hidden" onchange="procesarSeleccion(this.files, 'apuntes'); this.value='';">
-
             <div id="feedback" style="font-size:0.84rem; color:var(--accent); min-height:20px;"></div>
         </section>
 
@@ -107,21 +107,25 @@
         </section>
 
         <section class="card">
+            <div id="box-selector-pc" class="hidden" style="margin-bottom:12px;">
+                <label style="margin-bottom:4px;">Ruta guardada (cambia entre Wi-Fi y Datos / Tailscale)</label>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <select id="select-perfil-pc" style="margin:0; flex:1; font-size:0.84rem; padding:10px;" onchange="cambiarPerfilPC(this.value)"></select>
+                    <button type="button" id="btn-auto-pc" class="btn btn-sec" style="width:auto; padding:10px 12px; font-size:0.8rem; white-space:nowrap;" onclick="autoDetectarConexionPC()">Auto</button>
+                </div>
+            </div>
+
             <details id="panel-config">
                 <summary>Vincular con tu PC</summary>
                 <div style="margin-top:12px;">
                     <button type="button" class="btn btn-cam" style="margin-bottom:12px;" onclick="escanearQrDelPC()">Escanear QR desde la pantalla del PC</button>
-
                     <label>O pega aqui el enlace copiado desde tu PC</label>
                     <input type="text" id="cfg-enlace-completo" placeholder="Ej. http://192.168.1.15:8000/app/movil.html?pin=123456" oninput="autocompletarDesdeEnlace(this.value)" onchange="autocompletarDesdeEnlace(this.value)" onpaste="setTimeout(() => autocompletarDesdeEnlace(this.value), 50)">
-                    <p class="hint">Al escanear el QR aqui dentro o pegar el enlace de tu PC, la IP y el PIN se llenan solos.</p>
-
-                    <label>Direccion de tu PC (Wi-Fi o Tailscale)</label>
+                    <p class="hint">Al escanear el QR o vincular una vez, se guardan solas tu ruta Wi-Fi Local y tu ruta Tailscale / Datos Moviles.</p>
+                    <label>Direccion activa de tu PC (Wi-Fi o Tailscale)</label>
                     <input type="text" id="cfg-url" placeholder="http://192.168.1.15:8000" oninput="autocompletarDesdeEnlace(this.value, true)" onchange="autocompletarDesdeEnlace(this.value, true)">
-
                     <label>PIN de seguridad (6 digitos)</label>
                     <input type="text" id="cfg-pin" inputmode="numeric" maxlength="10" placeholder="123456">
-
                     <button type="button" class="btn btn-primary" onclick="guardarConexion()">Guardar y Probar Conexion</button>
                 </div>
             </details>
@@ -162,7 +166,7 @@
 
     <script>
         const GITHUB_RELEASES_API = "https://api.github.com/repos/jhostinrafael04-beep/generador_informe/releases/latest";
-        const VERSION_MOVIL_FALLBACK = "1.2.1";
+        const VERSION_MOVIL_FALLBACK = "1.2.2";
         let versionMovilActual = VERSION_MOVIL_FALLBACK;
         let urlApkNueva = "";
 
@@ -215,7 +219,6 @@
                 btn.textContent = "Consultando GitHub...";
                 estado.textContent = "Buscando ultima version...";
             }
-
             try {
                 const resp = await fetch(GITHUB_RELEASES_API, {
                     headers: { "Accept": "application/vnd.github+json" }
@@ -259,7 +262,7 @@
         }
 
         async function buscarActualizacionMovil() {
-            if (urlApkNueva && !document.getElementById("banner-update-movil").classList.contains("hidden")) {
+            if (urlApkNueva && document.getElementById("btn-buscar-update-movil").classList.contains("btn-primary")) {
                 descargarActualizacionMovil();
                 return;
             }
@@ -282,7 +285,7 @@
 
         function limpiarUrlBase(raw) {
             let txt = (raw || "").trim();
-            if (!txt) return { url: "", pin: "" };
+            if (!txt) return { url: "", pin: "", wifi: "", ts: "", cf: "" };
             if (!txt.includes("://")) {
                 txt = `http://${txt}`;
             }
@@ -295,22 +298,125 @@
                 }
                 return {
                     url: origin.replace(/\/+$/, ""),
-                    pin: parsed.searchParams.get("pin") || ""
+                    pin: parsed.searchParams.get("pin") || "",
+                    wifi: parsed.searchParams.get("wifi") || "",
+                    ts: parsed.searchParams.get("ts") || "",
+                    cf: parsed.searchParams.get("cf") || ""
                 };
             } catch {
-                return { url: txt.replace(/\/+$/, ""), pin: "" };
+                return { url: txt.replace(/\/+$/, ""), pin: "", wifi: "", ts: "", cf: "" };
+            }
+        }
+
+        function clasificarUrlPC(url) {
+            try {
+                const host = new URL(url).hostname.toLowerCase();
+                if (host.endsWith(".ts.net")) {
+                    return { tipo: "tailscale", etiqueta: "Tailscale 4G/5G" };
+                }
+                const partes = host.split(".");
+                if (partes.length === 4 && partes[0] === "100") {
+                    const seg = parseInt(partes[1], 10);
+                    if (seg >= 64 && seg <= 127) {
+                        return { tipo: "tailscale", etiqueta: "Tailscale 4G/5G" };
+                    }
+                }
+                if (host.endsWith(".trycloudflare.com") || url.startsWith("https://")) {
+                    return { tipo: "nube", etiqueta: "Datos Moviles (Sin VPN)" };
+                }
+                if (host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172.")) {
+                    return { tipo: "wifi", etiqueta: "Wi-Fi Local" };
+                }
+            } catch {}
+            return { tipo: "manual", etiqueta: "PC Guardado" };
+        }
+
+        function leerPerfilesPC() {
+            try {
+                const raw = localStorage.getItem("lab_perfiles_pc");
+                const arr = raw ? JSON.parse(raw) : [];
+                return Array.isArray(arr) ? arr : [];
+            } catch {
+                return [];
+            }
+        }
+
+        function guardarPerfilPC(rawUrl, tipoForzado = "") {
+            const limpio = limpiarUrlBase(rawUrl).url;
+            if (!limpio || esOrigenLocalApp(limpio)) return;
+            const info = clasificarUrlPC(limpio);
+            const tipo = tipoForzado || info.tipo;
+            const etiqueta = tipo === "wifi"
+                ? "Wi-Fi Local"
+                : (tipo === "tailscale"
+                    ? "Tailscale 4G/5G"
+                    : (tipo === "nube" ? "Datos Moviles (Sin VPN)" : info.etiqueta));
+
+            let lista = leerPerfilesPC().filter(p => p && p.url && !esOrigenLocalApp(p.url));
+            if (tipo === "nube") {
+                lista = lista.filter(p => p.tipo !== "nube");
+            }
+            const idx = lista.findIndex(p => p.url === limpio);
+            const item = { tipo, etiqueta, url: limpio };
+            if (idx >= 0) {
+                lista[idx] = item;
+            } else {
+                lista.push(item);
+            }
+            const orden = { wifi: 0, tailscale: 1, nube: 2, manual: 3 };
+            lista.sort((a, b) => (orden[a.tipo] ?? 9) - (orden[b.tipo] ?? 9));
+            localStorage.setItem("lab_perfiles_pc", JSON.stringify(lista.slice(0, 8)));
+        }
+
+        function registrarRutasDesdePing(rutas) {
+            if (!rutas || typeof rutas !== "object") return;
+            if (Array.isArray(rutas.wifi)) {
+                rutas.wifi.forEach(u => guardarPerfilPC(u, "wifi"));
+            }
+            if (rutas.tailscale) {
+                guardarPerfilPC(rutas.tailscale, "tailscale");
+            }
+            if (rutas.datos_nube) {
+                guardarPerfilPC(rutas.datos_nube, "nube");
+            }
+            renderPerfilesPC();
+        }
+
+        function renderPerfilesPC() {
+            const urlActiva = obtenerUrlBaseActual();
+            if (urlActiva) guardarPerfilPC(urlActiva);
+            const lista = leerPerfilesPC();
+            const box = document.getElementById("box-selector-pc");
+            const sel = document.getElementById("select-perfil-pc");
+            if (!lista.length) {
+                box.classList.add("hidden");
+                sel.innerHTML = "";
+                return;
+            }
+            box.classList.remove("hidden");
+            sel.innerHTML = lista.map(p => {
+                const hostCorto = p.url.replace(/^https?:\/\//, "");
+                return `<option value="${escapeHtml(p.url)}">${escapeHtml(p.etiqueta)} — ${escapeHtml(hostCorto)}</option>`;
+            }).join("");
+            if (urlActiva && lista.some(p => p.url === urlActiva)) {
+                sel.value = urlActiva;
             }
         }
 
         function autocompletarDesdeEnlace(valor, desdeCampoUrl = false) {
-            const { url, pin } = limpiarUrlBase(valor);
-            if (!url || esOrigenLocalApp(url)) return;
+            const parsed = limpiarUrlBase(valor);
+            if (!parsed.url || esOrigenLocalApp(parsed.url)) return;
             if (!desdeCampoUrl || valor.includes("/app/") || valor.includes("pin=")) {
-                document.getElementById("cfg-url").value = url;
+                document.getElementById("cfg-url").value = parsed.url;
             }
-            if (pin) {
-                document.getElementById("cfg-pin").value = pin;
+            if (parsed.pin) {
+                document.getElementById("cfg-pin").value = parsed.pin;
             }
+            guardarPerfilPC(parsed.url);
+            if (parsed.wifi) guardarPerfilPC(parsed.wifi, "wifi");
+            if (parsed.ts) guardarPerfilPC(parsed.ts, "tailscale");
+            if (parsed.cf) guardarPerfilPC(parsed.cf, "nube");
+            renderPerfilesPC();
         }
 
         function escapeHtml(str) {
@@ -333,46 +439,29 @@
         function cargarConfig() {
             const pinUrl = params.get("pin");
             if (pinUrl) localStorage.setItem("lab_pin", pinUrl);
-
+            if (params.get("wifi")) guardarPerfilPC(params.get("wifi"), "wifi");
+            if (params.get("ts")) guardarPerfilPC(params.get("ts"), "tailscale");
+            if (params.get("cf")) guardarPerfilPC(params.get("cf"), "nube");
             if (!localStorage.getItem("lab_pc_url") && urlOrigen.startsWith("http") && !esOrigenLocalApp(urlOrigen)) {
                 localStorage.setItem("lab_pc_url", urlOrigen.replace(/\/+$/, ""));
             }
-
             const urlGuardada = obtenerUrlBaseActual();
+            if (urlGuardada) guardarPerfilPC(urlGuardada);
             const pinGuardado = localStorage.getItem("lab_pin") || "";
-
             document.getElementById("cfg-url").value = urlGuardada;
             document.getElementById("cfg-pin").value = pinGuardado;
             document.getElementById("info-conexion").textContent = urlGuardada
                 ? `PC vinculado: ${urlGuardada}`
                 : "Aun no has vinculado tu PC. Escanea el QR del PC o pega el enlace abajo.";
-
             if (!urlGuardada || !pinGuardado) {
                 document.getElementById("panel-config").open = true;
             }
+            renderPerfilesPC();
         }
 
-        async function guardarConexion() {
-            const enlaceCompleto = document.getElementById("cfg-enlace-completo").value.trim();
-            if (enlaceCompleto) autocompletarDesdeEnlace(enlaceCompleto);
-
-            const { url, pin: pinDetectado } = limpiarUrlBase(document.getElementById("cfg-url").value);
-            const pinInput = document.getElementById("cfg-pin").value.trim();
-            const pin = pinInput || pinDetectado;
-
-            if (!url || esOrigenLocalApp(url)) {
-                document.getElementById("feedback").textContent = "Ingresa la direccion real de tu PC (ej. http://192.168.x.x:8000 o https://...ts.net).";
-                return;
-            }
-
-            document.getElementById("cfg-url").value = url;
-            document.getElementById("cfg-pin").value = pin;
-            localStorage.setItem("lab_pc_url", url);
-            localStorage.setItem("lab_pin", pin);
-            document.getElementById("info-conexion").textContent = `PC vinculado: ${url}`;
-
+        async function pingUrlPC(url, pin, timeoutMs = 8000) {
             const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 8000);
+            const timer = setTimeout(() => ctrl.abort(), timeoutMs);
             try {
                 const resp = await fetch(`${url}/api/movil/ping`, {
                     headers: { "X-Agente-ID": "cliente-movil-local", "X-Pin-Acceso": pin },
@@ -380,14 +469,99 @@
                 });
                 const d = await resp.json();
                 if (!resp.ok) throw new Error(d.detail || "PIN rechazado");
+                if (d.rutas) registrarRutasDesdePing(d.rutas);
+                return d;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        async function cambiarPerfilPC(nuevaUrl) {
+            if (!nuevaUrl) return;
+            const pin = (localStorage.getItem("lab_pin") || document.getElementById("cfg-pin").value || "").trim();
+            localStorage.setItem("lab_pc_url", nuevaUrl);
+            document.getElementById("cfg-url").value = nuevaUrl;
+            document.getElementById("info-conexion").textContent = `PC vinculado: ${nuevaUrl}`;
+            renderPerfilesPC();
+            const fb = document.getElementById("feedback");
+            fb.textContent = `Cambiando a ${clasificarUrlPC(nuevaUrl).etiqueta}...`;
+            try {
+                const d = await pingUrlPC(nuevaUrl, pin, 6000);
+                fb.textContent = `Conectado por ${clasificarUrlPC(nuevaUrl).etiqueta} (${d.pendientes} en bandeja).`;
+                sincronizarCola();
+            } catch (err) {
+                const msg = err.name === "AbortError" ? "Tiempo de espera agotado" : err.message;
+                fb.textContent = `Ruta cambiada a ${clasificarUrlPC(nuevaUrl).etiqueta}, sin respuesta (${msg}).`;
+            }
+        }
+
+        async function autoDetectarConexionPC(silencioso = false) {
+            const btn = document.getElementById("btn-auto-pc");
+            const fb = document.getElementById("feedback");
+            const pin = (localStorage.getItem("lab_pin") || document.getElementById("cfg-pin").value || "").trim();
+            const activa = obtenerUrlBaseActual();
+            const lista = leerPerfilesPC().map(p => p.url);
+            const ordenadas = activa ? [activa, ...lista.filter(u => u !== activa)] : lista;
+            if (!ordenadas.length) {
+                if (!silencioso) fb.textContent = "Primero vincula tu PC escaneando el QR.";
+                return false;
+            }
+            if (btn) btn.disabled = true;
+            if (!silencioso) fb.textContent = "Probando rutas guardadas (Wi-Fi / Tailscale / Datos)...";
+            try {
+                for (const candidata of ordenadas) {
+                    try {
+                        const d = await pingUrlPC(candidata, pin, 3500);
+                        localStorage.setItem("lab_pc_url", candidata);
+                        document.getElementById("cfg-url").value = candidata;
+                        document.getElementById("info-conexion").textContent = `PC vinculado: ${candidata}`;
+                        renderPerfilesPC();
+                        if (!silencioso) {
+                            fb.textContent = `Conectado automaticamente por ${clasificarUrlPC(candidata).etiqueta} (${d.pendientes} en bandeja).`;
+                        }
+                        sincronizarCola();
+                        return true;
+                    } catch {}
+                }
+                if (!silencioso) {
+                    fb.textContent = "Ninguna ruta guardada respondio. Verifica Wi-Fi, Tailscale o que la PC este encendida.";
+                }
+                return false;
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function guardarConexion() {
+            const enlaceCompleto = document.getElementById("cfg-enlace-completo").value.trim();
+            if (enlaceCompleto) autocompletarDesdeEnlace(enlaceCompleto);
+
+            const parsed = limpiarUrlBase(document.getElementById("cfg-url").value);
+            const pinInput = document.getElementById("cfg-pin").value.trim();
+            const pin = pinInput || parsed.pin;
+            const url = parsed.url;
+
+            if (!url || esOrigenLocalApp(url)) {
+                document.getElementById("feedback").textContent = "Ingresa la direccion real de tu PC (ej. http://192.168.x.x:8000 o http://100.x.y.z:8000).";
+                return;
+            }
+
+            document.getElementById("cfg-url").value = url;
+            document.getElementById("cfg-pin").value = pin;
+            localStorage.setItem("lab_pc_url", url);
+            localStorage.setItem("lab_pin", pin);
+            guardarPerfilPC(url);
+            renderPerfilesPC();
+            document.getElementById("info-conexion").textContent = `PC vinculado: ${url}`;
+
+            try {
+                const d = await pingUrlPC(url, pin, 8000);
                 document.getElementById("feedback").textContent = `Conectado al PC correctamente (${d.pendientes} en bandeja).`;
                 document.getElementById("panel-config").open = false;
                 sincronizarCola();
             } catch (err) {
-                const msg = err.name === "AbortError" ? "Tiempo de espera agotado (revisa Wi-Fi o Firewall puerto 8000 en el PC)" : err.message;
+                const msg = err.name === "AbortError" ? "Tiempo de espera agotado (revisa Wi-Fi, Tailscale o Firewall puerto 8000 en el PC)" : err.message;
                 document.getElementById("feedback").textContent = `Guardado. Aun sin conexion al PC (${msg}).`;
-            } finally {
-                clearTimeout(timer);
             }
         }
 
@@ -518,9 +692,10 @@
 
         let deferredPrompt = null;
         const btnInstalar = document.getElementById("btn-instalar");
-        const esStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-        const esIOS = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
-        if (!esStandalone && !esCapacitorNativo) {
+        const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+        const enStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+
+        if (!enStandalone && !esCapacitorNativo) {
             if (esIOS) {
                 btnInstalar.classList.remove("hidden");
                 btnInstalar.onclick = () => document.getElementById("modal-ios").classList.remove("hidden");
@@ -632,12 +807,7 @@
             ).join("");
         }
 
-        async function enviarArchivoAlPC(archivo, categoria, nota, practica) {
-            const baseUrl = obtenerUrlBaseActual();
-            if (!baseUrl) {
-                throw new Error("Falta vincular la direccion del PC");
-            }
-            const pin = localStorage.getItem("lab_pin") || "";
+        async function subirArchivoAUrl(baseUrl, pin, archivo, categoria, nota, practica) {
             const fd = new FormData();
             fd.append("categoria", categoria);
             fd.append("nota", nota);
@@ -645,7 +815,7 @@
             fd.append("archivos", archivo, archivo.name);
 
             const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 45000);
+            const timer = setTimeout(() => ctrl.abort(), 120000);
             try {
                 const resp = await fetch(`${baseUrl}/api/movil/subir`, {
                     method: "POST",
@@ -654,10 +824,35 @@
                     signal: ctrl.signal
                 });
                 const data = await resp.json();
-                if (!resp.ok) throw new Error(data.detail || "No se pudo subir al PC");
+                if (!resp.ok) {
+                    const err = new Error(data.detail || "No se pudo subir al PC");
+                    err.status = resp.status;
+                    throw err;
+                }
                 return data;
             } finally {
                 clearTimeout(timer);
+            }
+        }
+
+        async function enviarArchivoAlPC(archivo, categoria, nota, practica) {
+            const baseUrl = obtenerUrlBaseActual();
+            if (!baseUrl) {
+                throw new Error("Falta vincular la direccion del PC");
+            }
+            const pin = localStorage.getItem("lab_pin") || "";
+            try {
+                return await subirArchivoAUrl(baseUrl, pin, archivo, categoria, nota, practica);
+            } catch (err) {
+                if (err && err.status === 403) throw err;
+                const cambio = await autoDetectarConexionPC(true);
+                if (cambio) {
+                    const nuevaBase = obtenerUrlBaseActual();
+                    if (nuevaBase && nuevaBase !== baseUrl) {
+                        return await subirArchivoAUrl(nuevaBase, pin, archivo, categoria, nota, practica);
+                    }
+                }
+                throw err;
             }
         }
 
@@ -666,6 +861,7 @@
             const nota = document.getElementById("nota").value.trim();
             const practica = document.getElementById("practica").value.trim();
             const fb = document.getElementById("feedback");
+
             for (const f of files) {
                 fb.textContent = `Enviando ${f.name} al PC...`;
                 try {
@@ -711,6 +907,7 @@
             cargarConfig();
             renderCola();
             actualizarEstadoRed();
+            autoDetectarConexionPC(true);
             consultarGitHubMovil(true);
         })();
     </script>
