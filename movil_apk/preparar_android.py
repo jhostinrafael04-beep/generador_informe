@@ -134,12 +134,13 @@ def generar_iconos_android(res_dir: Path):
         (destino / "ic_launcher_round.png").write_bytes(icono_std)
         (destino / "ic_launcher_foreground.png").write_bytes(icono_fg)
 
+    color_fondo = "#FFFFFF" if (REPO_ROOT / "recursos" / "logo.png").exists() else "#0F172A"
     bg_xml = res_dir / "values" / "ic_launcher_background.xml"
     bg_xml.parent.mkdir(parents=True, exist_ok=True)
     bg_xml.write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n'
         "<resources>\n"
-        '    <color name="ic_launcher_background">#0F172A</color>\n'
+        f'    <color name="ic_launcher_background">{color_fondo}</color>\n'
         "</resources>\n",
         encoding="utf-8",
     )
