@@ -26,6 +26,16 @@ jobs:
       with:
         python-version: '3.11'
 
+    - name: Preparar recursos embebidos (Drive OAuth y Tailscale)
+      env:
+        GOOGLE_DRIVE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_DRIVE_CREDENTIALS_JSON }}
+      run: |
+        New-Item -ItemType Directory -Force -Path recursos | Out-Null
+        if ($env:GOOGLE_DRIVE_CREDENTIALS_JSON) {
+          [System.IO.File]::WriteAllText("$PWD\recursos\credentials.json", $env:GOOGLE_DRIVE_CREDENTIALS_JSON)
+        }
+        Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.exe" -OutFile "recursos\tailscale-setup.exe"
+
     - name: Instalar dependencias y PyInstaller
       run: |
         python -m pip install --upgrade pip
@@ -44,6 +54,7 @@ jobs:
           --add-data "generador;generador" `
           --add-data "editor;editor" `
           --add-data "exportacion;exportacion" `
+          --add-data "recursos;recursos" `
           --collect-all "llama_cpp" `
           --collect-all "rapidocr_onnxruntime" `
           --collect-all "matplotlib" `
