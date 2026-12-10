@@ -56,6 +56,7 @@
                 <span id="badge-red" class="badge">PIN Fijo: ---</span>
             </div>
         </header>
+
         <div id="aviso-actualizacion" class="hidden" style="background:#064e3b; border:1px solid #10b981; color:#ecfdf5; border-radius:8px; padding:10px 14px; margin-bottom:16px; font-size:0.84rem;"></div>
 
         <div class="qr-panel">
@@ -67,13 +68,14 @@
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                     <button type="button" class="btn-sm" onclick="copiarEnlaceMovil()">Copiar enlace App</button>
                     <button type="button" id="btn-firewall" class="btn-sm" style="background:#b45309;" onclick="abrirFirewallWindows()">Abrir Firewall (Puerto 8000)</button>
+                    <button type="button" id="btn-datos-moviles" class="btn-sm" style="background:#059669; font-weight:700;" onclick="activarModoDatosMoviles()">Activar Datos Moviles (4G/5G)</button>
                     <button type="button" id="btn-tailscale" class="btn-sm" style="background:#0f766e;" onclick="activarTailscale()">Activar Tailscale (1 clic)</button>
                     <button type="button" class="btn-sm" onclick="toggleConfigPermanente()">Configurar URL permanente</button>
                     <button type="button" class="btn-sm" onclick="regenerarPinFijo()">Cambiar PIN</button>
                 </div>
                 <div id="box-config-perm" class="hidden" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);">
-                    <label>URL fija (ej. Tailscale http://pc.tailXXXX.ts.net:8000 o https://...)</label>
-                    <input type="url" id="input-url-fija" placeholder="https://tu-pc.tailXXXX.ts.net" style="margin-bottom:8px;">
+                    <label>URL fija (ej. Tailscale http://100.x.y.z:8000 o https://...)</label>
+                    <input type="url" id="input-url-fija" placeholder="http://100.x.y.z:8000" style="margin-bottom:8px;">
                     <label>Token opcional de Cloudflare Named Tunnel</label>
                     <input type="text" id="input-cf-token" placeholder="Opcional si usas dominio fijo con Cloudflare" style="margin-bottom:8px;">
                     <button type="button" class="btn-sm" style="background:var(--accent); color:#022c22; font-weight:700;" onclick="guardarConfigPermanente()">Guardar URL Permanente</button>
@@ -174,6 +176,7 @@
             <div class="sec-box"><div class="sec-head"><label>Conclusiones</label><button type="button" class="btn-sm" onclick="regenerarSeccion('conclusiones')">Regenerar</button></div><textarea id="edit-conclusiones" rows="5"></textarea></div>
             <div class="sec-box"><div class="sec-head"><label>Respuestas a Preguntas de la Guia</label><button type="button" class="btn-sm" onclick="regenerarSeccion('preguntas_guia')">Regenerar</button></div><textarea id="edit-preguntas_guia" rows="5"></textarea></div>
             <div class="sec-box"><div class="sec-head"><label>Referencias Bibliograficas (APA)</label></div><textarea id="edit-bibliografia" rows="4"></textarea></div>
+
             <div class="grid" style="margin-bottom: 12px;">
                 <button type="button" class="btn btn-word" onclick="descargarInforme('docx')">Descargar Word (.docx)</button>
                 <button type="button" class="btn btn-pdf" onclick="descargarInforme('pdf')">Descargar PDF (.pdf)</button>
@@ -319,6 +322,28 @@
             document.getElementById("box-config-perm").classList.toggle("hidden");
         }
 
+        async function activarModoDatosMoviles() {
+            const btn = document.getElementById("btn-datos-moviles");
+            const txtOriginal = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = "Conectando tunel 4G/5G...";
+            try {
+                const resp = await fetch("/api/activar-tunel", { method: "POST" });
+                const d = await resp.json();
+                if (d.estado === "ok" && d.url_internet) {
+                    await cargarInfoRed(d.url_internet);
+                    alert("Modo Datos Moviles activo.\n\nEscanea el nuevo QR desde LabMovil.apk para usar tu celular con datos 4G/5G sin necesitar Tailscale.");
+                } else {
+                    alert(d.mensaje || "No se pudo activar el tunel de Datos Moviles.");
+                }
+            } catch (err) {
+                alert("Error activando Datos Moviles: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = txtOriginal;
+            }
+        }
+
         async function activarTailscale() {
             const btn = document.getElementById("btn-tailscale");
             const txtOriginal = btn.textContent;
@@ -328,8 +353,8 @@
                 const resp = await fetch("/api/instalar-tailscale", { method: "POST" });
                 const d = await resp.json();
                 if (d.estado === "ok") {
-                    await cargarInfoRed();
-                    alert("Tailscale activado con direccion permanente: " + d.url);
+                    await cargarInfoRed(d.url_enlace || "");
+                    alert("Tailscale activado con IPv4 directa para datos moviles: " + d.url);
                 } else {
                     alert(d.mensaje || "Completa la instalacion o inicio de sesion de Tailscale.");
                 }
@@ -365,24 +390,31 @@
             alert("Enlace de la App Movil copiado:\n" + urlMovilActual);
         }
 
-        async function cargarInfoRed() {
+        async function cargarInfoRed(preferirUrl = "") {
             try {
                 const d = await fetch("/api/info-red").then(r => r.json());
                 const sel = document.getElementById("select-url-movil");
                 const opciones = [];
 
                 (d.urls_locales || [d.url_celular]).forEach((u, idx) => {
-                    if (u) opciones.push({ label: `Wi-Fi Local #${idx + 1} (misma red): ${u}`, url: u });
+                    if (u) opciones.push({ label: `Wi-Fi Local #${idx + 1} (misma red): ${u.split("?")[0]}`, url: u });
                 });
-                if (d.url_permanente) {
-                    opciones.push({ label: `Tailscale / Permanente (requiere Tailscale en el celular): ${d.url_permanente}`, url: d.url_permanente });
+                if (d.url_nube) {
+                    opciones.push({ label: `Datos Moviles 4G/5G (Sin VPN): ${d.url_nube.split("?")[0]}`, url: d.url_nube });
                 }
-                if (d.url_internet && d.url_internet !== d.url_permanente) {
-                    opciones.push({ label: `Tunel Internet: ${d.url_internet}`, url: d.url_internet });
+                if (d.url_permanente) {
+                    opciones.push({ label: `Tailscale 4G/5G (IPv4 directa): ${d.url_permanente.split("?")[0]}`, url: d.url_permanente });
+                }
+                if (d.url_internet && d.url_internet !== d.url_permanente && d.url_internet !== d.url_nube) {
+                    opciones.push({ label: `Tunel Internet: ${d.url_internet.split("?")[0]}`, url: d.url_internet });
                 }
 
                 sel.innerHTML = opciones.map(o => `<option value="${o.url}">${o.label}</option>`).join("");
-                urlMovilActual = (opciones[0] && opciones[0].url) || d.url_celular;
+                const elegida = preferirUrl && opciones.some(o => o.url === preferirUrl)
+                    ? preferirUrl
+                    : ((opciones[0] && opciones[0].url) || d.url_celular);
+                sel.value = elegida;
+                urlMovilActual = elegida;
                 document.getElementById("badge-red").textContent = `PIN Fijo: ${d.pin}`;
                 document.getElementById("input-url-fija").value = d.url_fija_guardada || "";
                 document.getElementById("info-url-movil").textContent =
@@ -423,11 +455,9 @@
             const badge = document.getElementById("badge-version");
             const btn = document.getElementById("btn-actualizar-app");
             const aviso = document.getElementById("aviso-actualizacion");
-
             if (d.version_actual) {
                 badge.textContent = `v${d.version_actual}`;
             }
-
             if (d.estado === "disponible") {
                 btn.textContent = `Actualizar a v${d.ultima_version}`;
                 btn.style.background = "var(--accent)";
@@ -454,26 +484,21 @@
             const aviso = document.getElementById("aviso-actualizacion");
             btn.disabled = true;
             btn.textContent = "Consultando GitHub...";
-
             try {
                 const d = await fetch("/api/actualizacion/estado").then(r => r.json());
                 pintarEstadoActualizacion(d);
-
                 if (d.estado === "error") {
                     alert(d.mensaje || "No se pudo consultar GitHub.");
                     return;
                 }
-
                 if (d.estado !== "disponible") {
                     alert(d.mensaje || `Ya tienes la ultima version (v${d.version_actual}).`);
                     return;
                 }
-
                 if (!d.puede_autoinstalar) {
                     alert(`${d.mensaje}\n\nDescargala desde tu GitHub Releases:\n${d.url_release}`);
                     return;
                 }
-
                 const confirmar = confirm(
                     `Hay una nueva version en GitHub (v${d.ultima_version}).\n\n` +
                     `¿Descargar e instalar automaticamente ahora?\n` +
@@ -491,7 +516,6 @@
                     aviso.textContent = resInst.mensaje || "Actualizacion aplicada. Reiniciando...";
                     return;
                 }
-
                 alert(resInst.mensaje || "No se pudo instalar la actualizacion automaticamente.");
             } catch (err) {
                 alert("Error verificando actualizacion: " + err.message);
