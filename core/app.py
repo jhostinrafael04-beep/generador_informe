@@ -43,15 +43,48 @@ class ConfigTunelBody(BaseModel):
     auto_iniciar: bool = False
 
 
-def obtener_ip_local() -> str:
+def _es_ip_virtual_o_invalida(ip: str) -> bool:
+    if not ip or ip.startswith("127.") or ip.startswith("169.254."):
+        return True
+    if ip.startswith("192.168.56."):
+        return True
+    partes = ip.split(".")
+    if len(partes) == 4 and partes[0] == "100":
+        try:
+            segundo = int(partes[1])
+            if 64 <= segundo <= 127:
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+def obtener_ips_locales() -> list[str]:
+    candidatas: list[str] = []
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
+        ip_ruta = s.getsockname()[0]
         s.close()
-        return ip
+        if ip_ruta and not _es_ip_virtual_o_invalida(ip_ruta):
+            candidatas.append(ip_ruta)
     except Exception:
-        return "127.0.0.1"
+        pass
+
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip and not _es_ip_virtual_o_invalida(ip) and ip not in candidatas:
+                candidatas.append(ip)
+    except Exception:
+        pass
+
+    candidatas.sort(key=lambda x: (0 if x.startswith("192.168.") else (1 if x.startswith("10.") else 2)))
+    return candidatas or ["127.0.0.1"]
+
+
+def obtener_ip_local() -> str:
+    return obtener_ips_locales()[0]
 
 
 def registrar_en_menu_inicio_windows():
@@ -93,12 +126,15 @@ def registrar_en_menu_inicio_windows():
 
 @app.get("/api/info-red")
 def info_red():
-    ip = obtener_ip_local()
+    ips = obtener_ips_locales()
+    ip = ips[0]
     pin = obtener_pin()
     url_perm = obtener_url_permanente()
     url_pub = obtener_url_publica()
     cfg = obtener_config_conexion()
     return {
+        "ip_local": ip,
+        "urls_locales": [f"http://{x}:8000/app/movil.html?pin={pin}" for x in ips],
         "url_celular": f"http://{ip}:8000/app/movil.html?pin={pin}",
         "url_permanente": f"{url_perm}/app/movil.html?pin={pin}" if url_perm else None,
         "url_internet": f"{url_pub}/app/movil.html?pin={pin}" if url_pub else None,
@@ -106,6 +142,32 @@ def info_red():
         "tiene_token_tunel": bool(cfg.get("cloudflared_token")),
         "pin": pin,
     }
+
+
+@app.post("/api/abrir-firewall")
+def api_abrir_firewall():
+    if platform.system() != "Windows":
+        return {"estado": "ok", "mensaje": "Solo aplica en Windows."}
+    try:
+        ps = (
+            "$arg = '/c netsh advfirewall firewall delete rule name=\"GeneradorInformesLab_8000\" & "
+            "netsh advfirewall firewall add rule name=\"GeneradorInformesLab_8000\" "
+            "dir=in action=allow protocol=TCP localport=8000 profile=any'; "
+            "Start-Process -FilePath 'cmd.exe' -ArgumentList $arg -Verb RunAs -Wait -WindowStyle Hidden"
+        )
+        subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return {
+            "estado": "ok",
+            "mensaje": "Puerto 8000 abierto en el Firewall de Windows. Ya puedes conectar tu celular por Wi-Fi.",
+        }
+    except Exception as e:
+        return {"estado": "error", "mensaje": f"No se pudo configurar el Firewall: {e}"}
 
 
 @app.post("/api/config-red")
