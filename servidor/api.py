@@ -1,13 +1,16 @@
 import sys
 from pathlib import Path
 from typing import Optional
-from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from core.configuracion import BASE_DIR, inicializar_entorno, registrar_evento, validar_agente
 from core.gestor_proyectos import crear_estructura_proyecto, guardar_archivo_subido
 from core.tunel import generar_qr_png_bytes, obtener_pin, obtener_url_publica
+from servidor.bandeja import eliminar_de_bandeja, guardar_en_bandeja, listar_bandeja, vaciar_bandeja
+from servidor.iconos import generar_icono_png
 from servidor.sesiones import actualizar_seccion_sesion, guardar_sesion, obtener_sesion
 from ocr.extractor_texto import procesar_documentos_y_datos
 from ocr.lector_ocr import extraer_texto_imagen
@@ -27,6 +30,14 @@ from exportacion.drive import subir_informe_a_drive
 
 app = FastAPI(title="Servidor Local Generador de Informes")
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 @app.on_event("startup")
 def al_iniciar():
@@ -39,6 +50,27 @@ else:
     carpeta_web = BASE_DIR / "cliente" / "web"
     carpeta_web.mkdir(parents=True, exist_ok=True)
 
+
+@app.get("/app/icon-192.png")
+def icono_192():
+    return Response(content=generar_icono_png(192, maskable=False), media_type="image/png")
+
+
+@app.get("/app/icon-512.png")
+def icono_512():
+    return Response(content=generar_icono_png(512, maskable=False), media_type="image/png")
+
+
+@app.get("/app/icon-maskable-512.png")
+def icono_maskable_512():
+    return Response(content=generar_icono_png(512, maskable=True), media_type="image/png")
+
+
+@app.get("/app/apple-touch-icon.png")
+def icono_apple():
+    return Response(content=generar_icono_png(180, maskable=False), media_type="image/png")
+
+
 app.mount("/app", StaticFiles(directory=carpeta_web, html=True), name="web")
 
 
@@ -47,12 +79,22 @@ def raiz():
     return RedirectResponse(url="/app")
 
 
-def verificar_acceso(agente_id: str, pin_cliente: str = ""):
+def _es_peticion_local(request: Request) -> bool:
+    if request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for"):
+        return False
+    host = request.client.host if request.client else ""
+    return host in ("127.0.0.1", "::1", "localhost")
+
+
+def verificar_acceso(agente_id: str, pin_cliente: str = "", request: Optional[Request] = None, exigir_pin_remoto: bool = False):
     if agente_id != "cliente-movil-local" and not validar_agente(agente_id):
         registrar_evento(agente_id, "Acceso bloqueado por .panal/permisos.dat")
         raise HTTPException(status_code=403, detail="Agente no autorizado en .panal/")
-    if obtener_url_publica() and pin_cliente and pin_cliente != obtener_pin():
-        raise HTTPException(status_code=403, detail="PIN de acceso movil incorrecto.")
+
+    es_remoto = request is not None and not _es_peticion_local(request)
+    if (exigir_pin_remoto and es_remoto) or (obtener_url_publica() and pin_cliente):
+        if pin_cliente != obtener_pin():
+            raise HTTPException(status_code=403, detail="PIN de acceso movil incorrecto.")
 
 
 @app.get("/api/qr-movil")
@@ -60,8 +102,59 @@ def qr_movil(url: str = Query(...)):
     return Response(content=generar_qr_png_bytes(url), media_type="image/png")
 
 
+@app.get("/api/movil/ping")
+def movil_ping(
+    request: Request,
+    x_agente_id: str = Header(default="cliente-movil-local"),
+    x_pin_acceso: str = Header(default=""),
+):
+    verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
+    return {"estado": "ok", "pendientes": len(listar_bandeja())}
+
+
+@app.post("/api/movil/subir")
+async def movil_subir(
+    request: Request,
+    categoria: str = Form(default="montaje"),
+    nota: str = Form(default=""),
+    practica: str = Form(default=""),
+    archivos: list[UploadFile] = File(...),
+    x_agente_id: str = Header(default="cliente-movil-local"),
+    x_pin_acceso: str = Header(default=""),
+):
+    verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
+    guardados = []
+    for archivo in archivos:
+        if archivo.filename:
+            reg = guardar_en_bandeja(archivo, categoria=categoria, nota=nota, practica=practica)
+            guardados.append(reg)
+    registrar_evento(x_agente_id, f"Celular envio {len(guardados)} archivo(s) ({categoria})")
+    return {"estado": "ok", "recibidos": guardados, "total_bandeja": len(listar_bandeja())}
+
+
+@app.get("/api/movil/pendientes")
+def movil_pendientes(x_agente_id: str = Header(default="cliente-movil-local")):
+    verificar_acceso(x_agente_id)
+    return {"items": listar_bandeja()}
+
+
+@app.delete("/api/movil/pendientes/{item_id}")
+def movil_eliminar_item(item_id: str, x_agente_id: str = Header(default="cliente-movil-local")):
+    verificar_acceso(x_agente_id)
+    eliminar_de_bandeja(item_id)
+    return {"estado": "ok"}
+
+
+@app.delete("/api/movil/pendientes")
+def movil_vaciar(x_agente_id: str = Header(default="cliente-movil-local")):
+    verificar_acceso(x_agente_id)
+    vaciar_bandeja()
+    return {"estado": "ok"}
+
+
 @app.post("/api/generar-borrador")
 async def generar_borrador(
+    request: Request,
     tema: str = Form(...),
     plantilla: UploadFile = File(...),
     guia: Optional[UploadFile] = File(default=None),
@@ -69,13 +162,14 @@ async def generar_borrador(
     datos_archivo: Optional[UploadFile] = File(default=None),
     datos_texto_manual: str = Form(default=""),
     modo_graficas: str = Form(default="auto"),
+    incluir_pendientes_movil: str = Form(default="true"),
     fotos_apuntes: list[UploadFile] = File(default=[]),
     fotos_montajes: list[UploadFile] = File(default=[]),
     videos: list[UploadFile] = File(default=[]),
     x_agente_id: str = Header(default="cliente-movil-local"),
     x_pin_acceso: str = Header(default=""),
 ):
-    verificar_acceso(x_agente_id, x_pin_acceso)
+    verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
     registrar_evento(x_agente_id, f"Iniciando generacion de borrador: {tema}")
     ruta_plantilla = guardar_archivo_subido(plantilla, "plantillas")
     proyecto = crear_estructura_proyecto(tema, ruta_plantilla.name)
@@ -110,6 +204,26 @@ async def generar_borrador(
             rutas_montajes.extend(frames)
             if ocr_vid:
                 ocr_apuntes.append(ocr_vid)
+
+    usados_bandeja = False
+    if incluir_pendientes_movil.lower() == "true":
+        for item in listar_bandeja():
+            ruta_item = Path(item.get("ruta", ""))
+            if not ruta_item.exists():
+                continue
+            usados_bandeja = True
+            cat = item.get("categoria", "montaje")
+            if item.get("nota"):
+                texto_datos = (texto_datos + f"\n[Nota celular - {item.get('nombre', '')}]: {item['nota']}").strip()
+            if cat == "apuntes":
+                ocr_apuntes.append(extraer_texto_imagen(str(ruta_item)))
+            elif cat == "video":
+                frames, ocr_vid = procesar_video_laboratorio(ruta_item, carpeta_frames)
+                rutas_montajes.extend(frames)
+                if ocr_vid:
+                    ocr_apuntes.append(ocr_vid)
+            else:
+                rutas_montajes.append(ruta_item)
 
     desc_montajes, lista_imagenes_doc = procesar_fotos_laboratorio(rutas_montajes)
     ocr_combinado = "\n".join(ocr_apuntes)
@@ -154,6 +268,8 @@ async def generar_borrador(
     }
 
     guardar_sesion(proyecto)
+    if usados_bandeja:
+        vaciar_bandeja()
     return {"estado": "ok", "proyecto": proyecto}
 
 
