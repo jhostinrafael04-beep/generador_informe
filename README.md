@@ -1,27 +1,28 @@
-# Generador Local de Informes de Laboratorio
+# Generador Local de Informes de Laboratorio (v1.1.0)
 
-Sistema cliente-servidor 100% local impulsado por Ollama (`llama3` y `moondream`), EasyOCR y búsqueda bibliográfica en CrossRef, integrado con el ecosistema `.panal/`.
+Aplicacion de escritorio con motor de IA local embebido (`llama-cpp-python` con **Qwen2.5-3B-Instruct GGUF**), OCR (`RapidOCR`), extraccion de fotogramas de video (`OpenCV`), graficas cientificas condicionales (`Matplotlib` + `NumPy`), conexion celular-PC por Wi-Fi o Internet (tunel + QR + PIN), busqueda bibliografica en CrossRef y subida final a Google Drive.
 
 ## Etiquetas para tu Plantilla Word (.docx)
-Abre tu plantilla original en Microsoft Word y escribe estas etiquetas exactamente así en las zonas donde deseas que aparezca cada sección (con la fuente y alineación que ya tenga tu plantilla):
 
-* `{{ tema }}` -> Título de la práctica.
-* `{{ introduccion }}` -> Sección de Introducción.
-* `{{ marco_teorico }}` -> Marco Teórico con citas en formato APA.
-* `{{ analisis }}` -> Análisis de resultados y observaciones.
+Abre tu plantilla en Word y coloca estas etiquetas donde corresponda:
+
+* `{{ tema }}` -> Titulo de la practica.
+* `{{ resumen }}` -> Resumen en espanol.
+* `{{ palabras_clave }}` -> Palabras clave en espanol.
+* `{{ abstract }}` -> Abstract en ingles.
+* `{{ keywords }}` -> Keywords en ingles.
+* `{{ introduccion }}` -> Seccion de Introduccion.
+* `{{ marco_teorico }}` -> Marco Teorico con citas APA reales.
+* `{{ desarrollo_experimental }}` -> Materiales y procedimiento experimental.
+* `{{ analisis }}` -> Calculos y analisis de resultados.
 * `{{ conclusiones }}` -> Conclusiones del laboratorio.
-* `{{ bibliografia }}` -> Lista de referencias bibliográficas reales.
+* `{{ preguntas_guia }}` -> Respuestas al cuestionario de la guia.
+* `{{ bibliografia }}` -> Referencias bibliograficas en formato APA.
 
-### Etiqueta opcional para insertar las fotos de los montajes:
-Si deseas que las fotografías tomadas en el laboratorio se inserten automáticamente con su descripción debajo, pega este bloque en la sección de anexos o resultados de tu Word:
+### Bloques opcionales para fotos de montaje y graficas condicionales:
 
 ```jinja2
 {% for item in imagenes %}
 {{ item.img }}
 {{ item.pie }}
 {% endfor %}
-```
-
-## Requisitos en tu PC
-1. Tener **Ollama** instalado y ejecutándose con los modelos `llama3` y `moondream` descargados.
-2. Tener **LibreOffice** instalado en Windows para convertir los informes a PDF sin perder el formato.
