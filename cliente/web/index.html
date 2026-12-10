@@ -12,7 +12,7 @@
         }
         * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
         body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; line-height: 1.5; }
-        .container { max-width: 860px; margin: 0 auto; }
+        .container { max-width: 880px; margin: 0 auto; }
         header { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
         h1 { margin: 0; font-size: 1.4rem; color: var(--accent); }
         .sub { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
@@ -24,21 +24,22 @@
         @media (max-width: 640px) { .grid, .grid-3 { grid-template-columns: 1fr; } }
         .field { margin-bottom: 16px; }
         label { display: block; font-size: 0.85rem; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
-        input[type="text"], select, textarea { width: 100%; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 0.9rem; }
+        input[type="text"], input[type="url"], select, textarea { width: 100%; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 0.9rem; }
         input[type="file"] { width: 100%; background: var(--input); border: 1px dashed var(--border); border-radius: 8px; padding: 8px; color: var(--muted); font-size: 0.85rem; }
         .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: 700; font-size: 0.92rem; cursor: pointer; }
         .btn-primary { background: var(--accent); color: #022c22; }
         .btn-word { background: #2563eb; color: #fff; }
         .btn-pdf { background: #e11d48; color: #fff; }
         .btn-drive { background: #0f766e; color: #fff; }
-        .btn-sm { background: #334155; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
+        .btn-sm { background: #334155; color: #fff; border: none; padding: 6px 10px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
         .sec-box { background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 16px; }
         .sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
         .sec-head label { margin: 0; color: var(--accent); }
         .hidden { display: none; }
         .loading { text-align: center; padding: 16px; background: var(--input); border: 1px solid var(--accent); border-radius: 8px; margin-top: 16px; color: var(--accent); font-weight: 600; }
-        .qr-panel { display: flex; align-items: center; gap: 16px; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 20px; flex-wrap: wrap; }
-        .qr-panel img { width: 96px; height: 96px; background: #fff; padding: 4px; border-radius: 6px; }
+        .qr-panel { display: flex; align-items: flex-start; gap: 16px; background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 20px; flex-wrap: wrap; }
+        .qr-panel img { width: 108px; height: 108px; background: #fff; padding: 4px; border-radius: 6px; }
+        .bandeja-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--input); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; font-size: 0.82rem; }
     </style>
 </head>
 <body>
@@ -46,19 +47,41 @@
         <header>
             <div>
                 <h1>Generador de Informes Lab</h1>
-                <p class="sub">Motor local embebido (Qwen2.5 + RapidOCR) | Conexion Celular-PC</p>
+                <p class="sub">Motor local embebido (Qwen2.5 + RapidOCR) | App Movil Permanente</p>
             </div>
-            <span id="badge-red" class="badge">Servidor PC Activo</span>
+            <span id="badge-red" class="badge">PIN Fijo: ---</span>
         </header>
 
         <div class="qr-panel">
-            <img id="qr-img" src="" alt="QR para celular" class="hidden">
-            <div style="flex: 1; min-width: 220px;">
-                <div style="font-size: 0.85rem; font-weight: 600;">Enviar fotos y videos desde el celular</div>
-                <div id="info-url-movil" style="font-size: 0.8rem; color: var(--muted); word-break: break-all;">Cargando direccion local...</div>
+            <img id="qr-img" src="" alt="QR App Celular" class="hidden">
+            <div style="flex: 1; min-width: 240px;">
+                <div style="font-size: 0.9rem; font-weight: 700; margin-bottom: 4px;">App del Celular (Instalable y Permanente)</div>
+                <div id="info-url-movil" style="font-size: 0.8rem; color: var(--muted); word-break: break-all; margin-bottom: 8px;">Cargando direccion...</div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" class="btn-sm" onclick="copiarEnlaceMovil()">Copiar enlace App</button>
+                    <button type="button" class="btn-sm" onclick="toggleConfigPermanente()">Configurar URL permanente</button>
+                    <button type="button" class="btn-sm" onclick="regenerarPinFijo()">Cambiar PIN</button>
+                </div>
+                <div id="box-config-perm" class="hidden" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);">
+                    <label>URL fija (ej. Tailscale https://pc.tailXXXX.ts.net o dominio propio)</label>
+                    <input type="url" id="input-url-fija" placeholder="https://tu-pc.tailXXXX.ts.net" style="margin-bottom:8px;">
+                    <label>Token opcional de Cloudflare Named Tunnel</label>
+                    <input type="text" id="input-cf-token" placeholder="Opcional si usas dominio fijo con Cloudflare" style="margin-bottom:8px;">
+                    <button type="button" class="btn-sm" style="background:var(--accent); color:#022c22; font-weight:700;" onclick="guardarConfigPermanente()">Guardar URL Permanente</button>
+                </div>
             </div>
-            <button type="button" class="btn-sm" onclick="activarTunelInternet()">Conectar por Internet (Tunel)</button>
         </div>
+
+        <section class="card">
+            <div class="sec-head" style="margin-bottom:10px;">
+                <h2 style="margin:0;">Bandeja recibida desde la App del Celular (<span id="count-bandeja">0</span>)</h2>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="btn-sm" onclick="cargarBandejaMovil()">Actualizar</button>
+                    <button type="button" class="btn-sm" onclick="vaciarBandejaMovil()">Limpiar</button>
+                </div>
+            </div>
+            <div id="lista-bandeja" style="font-size:0.84rem; color:var(--muted);">Sin archivos enviados desde el celular todavia.</div>
+        </section>
 
         <section class="card">
             <h2>1. Datos y Archivos de la Practica</h2>
@@ -93,15 +116,15 @@
                 </div>
                 <div class="grid-3">
                     <div class="field">
-                        <label>Fotos de Montajes</label>
+                        <label>Fotos de Montajes (PC)</label>
                         <input type="file" id="fotos_montajes" name="fotos_montajes" accept="image/*" multiple>
                     </div>
                     <div class="field">
-                        <label>Fotos de Apuntes / Tablas</label>
+                        <label>Fotos de Apuntes (PC)</label>
                         <input type="file" id="fotos_apuntes" name="fotos_apuntes" accept="image/*" multiple>
                     </div>
                     <div class="field">
-                        <label>Videos de la Practica</label>
+                        <label>Videos de la Practica (PC)</label>
                         <input type="file" id="videos" name="videos" accept="video/*" multiple>
                     </div>
                 </div>
@@ -115,6 +138,10 @@
                         <textarea id="datos_texto_manual" name="datos_texto_manual" rows="2" placeholder="Ej. V1=5.02V, I1=0.15A..."></textarea>
                     </div>
                 </div>
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:16px; cursor:pointer;">
+                    <input type="checkbox" id="chk-bandeja" checked>
+                    Incluir automaticamente las fotos, videos y notas recibidas de la App del Celular
+                </label>
                 <button type="submit" id="btn-generar" class="btn btn-primary">Procesar en el PC y Generar Informe</button>
             </form>
             <div id="estado-carga" class="loading hidden">
@@ -152,8 +179,7 @@
 
     <script>
         let proyectoActualId = "";
-        const paramsUrl = new URLSearchParams(window.location.search);
-        const pinAcceso = paramsUrl.get("pin") || "";
+        let urlMovilActual = "";
 
         function construirFormExportacion(formato) {
             const fd = new FormData();
@@ -178,10 +204,11 @@
             const estado = document.getElementById("estado-carga");
             btn.disabled = true; estado.classList.remove("hidden");
             const formData = new FormData(e.target);
+            formData.append("incluir_pendientes_movil", document.getElementById("chk-bandeja").checked ? "true" : "false");
             try {
                 const resp = await fetch("/api/generar-borrador", {
                     method: "POST",
-                    headers: { "X-Agente-ID": "cliente-movil-local", "X-Pin-Acceso": pinAcceso },
+                    headers: { "X-Agente-ID": "cliente-movil-local" },
                     body: formData
                 });
                 const data = await resp.json();
@@ -202,6 +229,7 @@
                 document.getElementById("edit-bibliografia").value = proy.borrador.bibliografia || "";
                 document.getElementById("seccion-editor").classList.remove("hidden");
                 document.getElementById("seccion-editor").scrollIntoView({ behavior: "smooth" });
+                cargarBandejaMovil();
             } catch (err) { alert("Error: " + err.message); }
             finally { btn.disabled = false; estado.classList.add("hidden"); }
         });
@@ -257,23 +285,77 @@
             img.classList.remove("hidden");
         }
 
-        async function activarTunelInternet() {
-            const resp = await fetch("/api/activar-tunel", { method: "POST" });
-            const d = await resp.json();
-            if (d.url_internet) {
-                document.getElementById("info-url-movil").textContent = `Internet (fuera de casa): ${d.url_internet} | PIN: ${d.pin}`;
-                mostrarQr(d.url_internet);
-            } else {
-                alert(d.mensaje || "No se pudo abrir el tunel de internet.");
-            }
+        function toggleConfigPermanente() {
+            document.getElementById("box-config-perm").classList.toggle("hidden");
         }
 
-        fetch("/api/info-red").then(r => r.json()).then(d => {
-            const urlMostrar = d.url_internet || d.url_celular;
-            document.getElementById("badge-red").textContent = `PIN Celular: ${d.pin}`;
-            document.getElementById("info-url-movil").textContent = `Wi-Fi local: ${d.url_celular}`;
-            mostrarQr(urlMostrar);
-        }).catch(() => {});
+        async function guardarConfigPermanente() {
+            const url_fija = document.getElementById("input-url-fija").value.trim();
+            const cloudflared_token = document.getElementById("input-cf-token").value.trim();
+            await fetch("/api/config-red", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ url_fija, cloudflared_token, auto_iniciar: Boolean(cloudflared_token) })
+            });
+            cargarInfoRed();
+            document.getElementById("box-config-perm").classList.add("hidden");
+        }
+
+        async function regenerarPinFijo() {
+            if (!confirm("Si cambias el PIN tendras que actualizarlo en la app de tu celular. ¿Continuar?")) return;
+            await fetch("/api/regenerar-pin", { method: "POST" });
+            cargarInfoRed();
+        }
+
+        function copiarEnlaceMovil() {
+            if (!urlMovilActual) return;
+            navigator.clipboard?.writeText(urlMovilActual).catch(() => {});
+            alert("Enlace de la App Movil copiado:\n" + urlMovilActual);
+        }
+
+        async function cargarInfoRed() {
+            try {
+                const d = await fetch("/api/info-red").then(r => r.json());
+                urlMovilActual = d.url_permanente || d.url_internet || d.url_celular;
+                document.getElementById("badge-red").textContent = `PIN Fijo: ${d.pin}`;
+                document.getElementById("input-url-fija").value = d.url_fija_guardada || "";
+                document.getElementById("info-url-movil").textContent = d.url_permanente
+                    ? `Permanente (fuera y dentro de casa): ${d.url_permanente}`
+                    : `Wi-Fi local (o instala Tailscale para enlace permanente): ${d.url_celular}`;
+                mostrarQr(urlMovilActual);
+            } catch {}
+        }
+
+        async function cargarBandejaMovil() {
+            try {
+                const d = await fetch("/api/movil/pendientes", { headers: { "X-Agente-ID": "cliente-movil-local" } }).then(r => r.json());
+                const items = d.items || [];
+                document.getElementById("count-bandeja").textContent = String(items.length);
+                const cont = document.getElementById("lista-bandeja");
+                if (!items.length) {
+                    cont.textContent = "Sin archivos enviados desde el celular todavia.";
+                    return;
+                }
+                cont.innerHTML = items.map(it =>
+                    `<div class="bandeja-item"><span><strong>[${it.categoria}]</strong> ${it.nombre} ${it.nota ? "— " + it.nota : ""} <small style="color:var(--muted)">(${it.fecha})</small></span><button type="button" class="btn-sm" onclick="eliminarItemBandeja('${it.id}')">Quitar</button></div>`
+                ).join("");
+            } catch {}
+        }
+
+        async function eliminarItemBandeja(id) {
+            await fetch(`/api/movil/pendientes/${id}`, { method: "DELETE", headers: { "X-Agente-ID": "cliente-movil-local" } });
+            cargarBandejaMovil();
+        }
+
+        async function vaciarBandejaMovil() {
+            if (!confirm("¿Vaciar todos los archivos pendientes del celular?")) return;
+            await fetch("/api/movil/pendientes", { method: "DELETE", headers: { "X-Agente-ID": "cliente-movil-local" } });
+            cargarBandejaMovil();
+        }
+
+        cargarInfoRed();
+        cargarBandejaMovil();
+        setInterval(cargarBandejaMovil, 10000);
     </script>
 </body>
 </html>
