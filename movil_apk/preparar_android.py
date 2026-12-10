@@ -28,6 +28,10 @@ def preparar_www():
     shutil.copy2(movil_html, www_dir / "index.html")
     shutil.copy2(movil_html, www_dir / "movil.html")
 
+    version_json = REPO_ROOT / "version.json"
+    if version_json.exists():
+        shutil.copy2(version_json, www_dir / "version.json")
+
     for extra in ("manifest.webmanifest", "sw.js"):
         src = web_origen / extra
         if src.exists():
