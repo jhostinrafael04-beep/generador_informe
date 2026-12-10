@@ -34,7 +34,11 @@ jobs:
         if ($env:GOOGLE_DRIVE_CREDENTIALS_JSON) {
           [System.IO.File]::WriteAllText("$PWD\recursos\credentials.json", $env:GOOGLE_DRIVE_CREDENTIALS_JSON)
         }
-        Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.exe" -OutFile "recursos\tailscale-setup.exe"
+        try {
+          Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe" -OutFile "recursos\tailscale-setup.exe"
+        } catch {
+          Write-Warning "No se pudo descargar Tailscale embebido; se usara winget en tiempo de ejecucion."
+        }
 
     - name: Instalar dependencias y PyInstaller
       run: |
