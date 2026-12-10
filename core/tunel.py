@@ -1,18 +1,32 @@
 import io
 import json
+import platform
 import re
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import qrcode
+from pathlib import Path
 from typing import Optional
-from core.configuracion import PANAL_DIR
+from core.configuracion import BASE_DIR, PANAL_DIR
 
 RUTA_CONFIG_TUNEL = PANAL_DIR / "tunel.dat"
 
 _proceso_tunel: Optional[subprocess.Popen] = None
 _url_publica: Optional[str] = None
+
+
+def _ruta_recurso(nombre: str) -> Optional[Path]:
+    candidatos = []
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        candidatos.append(Path(sys._MEIPASS) / "recursos" / nombre)
+    candidatos.append(BASE_DIR / "recursos" / nombre)
+    for c in candidatos:
+        if c.exists():
+            return c
+    return None
 
 
 def _leer_config_tunel() -> dict:
@@ -66,8 +80,69 @@ def guardar_config_conexion(url_fija: str = "", cloudflared_token: str = "", aut
     return cfg
 
 
-def detectar_tailscale() -> Optional[str]:
+def _buscar_tailscale() -> Optional[str]:
     binario = shutil.which("tailscale")
+    if binario:
+        return binario
+    if platform.system() == "Windows":
+        for p in [
+            Path("C:/Program Files/Tailscale/tailscale.exe"),
+            Path("C:/Program Files (x86)/Tailscale/tailscale.exe"),
+        ]:
+            if p.exists():
+                return str(p)
+    return None
+
+
+def asegurar_tailscale_serve(puerto: int = 8000):
+    binario = _buscar_tailscale()
+    if not binario:
+        return
+    try:
+        serve_res = subprocess.run([binario, "serve", "status"], capture_output=True, text=True, timeout=3)
+        if serve_res.returncode == 0 and f":{puerto}" not in serve_res.stdout:
+            subprocess.run([binario, "serve", "--bg", str(puerto)], capture_output=True, text=True, timeout=5)
+    except Exception:
+        pass
+
+
+def instalar_y_activar_tailscale(puerto: int = 8000) -> dict:
+    binario = _buscar_tailscale()
+    if not binario:
+        instalador = _ruta_recurso("tailscale-setup.exe")
+        if instalador:
+            subprocess.run([str(instalador)], check=False)
+            binario = _buscar_tailscale()
+        elif platform.system() == "Windows" and shutil.which("winget"):
+            subprocess.run(
+                ["winget", "install", "--id", "Tailscale.Tailscale", "-e", "--silent"],
+                check=False,
+            )
+            binario = _buscar_tailscale()
+
+    if not binario:
+        return {
+            "estado": "requiere_instalacion",
+            "mensaje": "No se encontro Tailscale instalado ni el instalador embebido.",
+        }
+
+    try:
+        subprocess.run([binario, "up"], timeout=90, check=False)
+        subprocess.run([binario, "serve", "--bg", str(puerto)], capture_output=True, text=True, timeout=8)
+    except Exception as e:
+        return {"estado": "error", "mensaje": str(e)}
+
+    url = detectar_tailscale()
+    if not url:
+        return {
+            "estado": "pendiente_login",
+            "mensaje": "Completa el inicio de sesion en Tailscale que se abrio en tu navegador y vuelve a intentar.",
+        }
+    return {"estado": "ok", "url": url}
+
+
+def detectar_tailscale() -> Optional[str]:
+    binario = _buscar_tailscale()
     if not binario:
         return None
     try:
@@ -75,6 +150,8 @@ def detectar_tailscale() -> Optional[str]:
         if res.returncode != 0:
             return None
         info = json.loads(res.stdout)
+        if info.get("BackendState") != "Running":
+            return None
         self_node = info.get("Self", {})
         dns_name = (self_node.get("DNSName") or "").rstrip(".")
         ips = self_node.get("TailscaleIPs") or []
