@@ -1,10 +1,11 @@
 import sys
+import traceback
 from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from core.configuracion import BASE_DIR, inicializar_entorno, registrar_evento, validar_agente
@@ -45,6 +46,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def manejar_error_global(request: Request, exc: Exception):
+    detalle = f"{type(exc).__name__}: {exc}"
+    registrar_evento("error_servidor", f"{request.url.path} -> {detalle}\n{traceback.format_exc()}")
+    return JSONResponse(status_code=500, content={"detail": detalle})
 
 
 @app.on_event("startup")
@@ -200,105 +208,118 @@ async def generar_borrador(
     x_pin_acceso: str = Header(default=""),
 ):
     verificar_acceso(x_agente_id, x_pin_acceso, request=request, exigir_pin_remoto=True)
-    registrar_evento(x_agente_id, f"Iniciando generacion de borrador: {tema}")
-    ruta_plantilla = guardar_archivo_subido(plantilla, "plantillas")
-    proyecto = crear_estructura_proyecto(tema, ruta_plantilla.name)
+    nombre_plantilla = (plantilla.filename or "").lower()
+    if not nombre_plantilla.endswith(".docx"):
+        raise HTTPException(
+            status_code=400,
+            detail="La plantilla debe ser un archivo Word (.docx). Si la tienes en PDF, abrela en Word y guardala como .docx.",
+        )
 
-    texto_guia = guia_texto.strip()
-    if guia and guia.filename:
-        ruta_guia = guardar_archivo_subido(guia, "documentos")
-        texto_guia = (texto_guia + "\n" + procesar_documentos_y_datos(ruta_guia)).strip()
+    try:
+        registrar_evento(x_agente_id, f"Iniciando generacion de borrador: {tema}")
+        ruta_plantilla = guardar_archivo_subido(plantilla, "plantillas")
+        proyecto = crear_estructura_proyecto(tema, ruta_plantilla.name)
 
-    texto_datos = datos_texto_manual.strip()
-    if datos_archivo and datos_archivo.filename:
-        ruta_datos = guardar_archivo_subido(datos_archivo, "documentos")
-        texto_datos = (texto_datos + "\n" + procesar_documentos_y_datos(ruta_datos)).strip()
+        texto_guia = guia_texto.strip()
+        if guia and guia.filename:
+            ruta_guia = guardar_archivo_subido(guia, "documentos")
+            texto_guia = (texto_guia + "\n" + procesar_documentos_y_datos(ruta_guia)).strip()
 
-    ocr_apuntes = []
-    for foto in fotos_apuntes:
-        if foto.filename:
-            ruta_img = guardar_archivo_subido(foto, "imagenes")
-            ocr_apuntes.append(extraer_texto_imagen(str(ruta_img)))
+        texto_datos = datos_texto_manual.strip()
+        if datos_archivo and datos_archivo.filename:
+            ruta_datos = guardar_archivo_subido(datos_archivo, "documentos")
+            texto_datos = (texto_datos + "\n" + procesar_documentos_y_datos(ruta_datos)).strip()
 
-    rutas_montajes = []
-    for foto in fotos_montajes:
-        if foto.filename:
-            ruta_img = guardar_archivo_subido(foto, "imagenes")
-            rutas_montajes.append(ruta_img)
+        ocr_apuntes = []
+        for foto in fotos_apuntes:
+            if foto.filename:
+                ruta_img = guardar_archivo_subido(foto, "imagenes")
+                ocr_apuntes.append(extraer_texto_imagen(str(ruta_img)))
 
-    carpeta_frames = BASE_DIR / "archivos" / "imagenes"
-    for vid in videos:
-        if vid.filename:
-            ruta_vid = guardar_archivo_subido(vid, "documentos")
-            frames, ocr_vid = procesar_video_laboratorio(ruta_vid, carpeta_frames)
-            rutas_montajes.extend(frames)
-            if ocr_vid:
-                ocr_apuntes.append(ocr_vid)
+        rutas_montajes = []
+        for foto in fotos_montajes:
+            if foto.filename:
+                ruta_img = guardar_archivo_subido(foto, "imagenes")
+                rutas_montajes.append(ruta_img)
 
-    usados_bandeja = False
-    if incluir_pendientes_movil.lower() == "true":
-        for item in listar_bandeja():
-            ruta_item = Path(item.get("ruta", ""))
-            if not ruta_item.exists():
-                continue
-            usados_bandeja = True
-            cat = item.get("categoria", "montaje")
-            if item.get("nota"):
-                texto_datos = (texto_datos + f"\n[Nota celular - {item.get('nombre', '')}]: {item['nota']}").strip()
-            if cat == "apuntes":
-                ocr_apuntes.append(extraer_texto_imagen(str(ruta_item)))
-            elif cat == "video":
-                frames, ocr_vid = procesar_video_laboratorio(ruta_item, carpeta_frames)
+        carpeta_frames = BASE_DIR / "archivos" / "imagenes"
+        for vid in videos:
+            if vid.filename:
+                ruta_vid = guardar_archivo_subido(vid, "documentos")
+                frames, ocr_vid = procesar_video_laboratorio(ruta_vid, carpeta_frames)
                 rutas_montajes.extend(frames)
                 if ocr_vid:
                     ocr_apuntes.append(ocr_vid)
-            else:
-                rutas_montajes.append(ruta_item)
 
-    desc_montajes, lista_imagenes_doc = procesar_fotos_laboratorio(rutas_montajes)
-    ocr_combinado = "\n".join(ocr_apuntes)
-    carpeta_graficas = BASE_DIR / "archivos" / "imagenes" / f"graficas_{proyecto['id']}"
-    lista_graficas_doc = detectar_y_generar_graficas(
-        guia=texto_guia,
-        datos_tablas=texto_datos,
-        ocr_apuntes=ocr_combinado,
-        carpeta_salida=carpeta_graficas,
-        modo_graficas=modo_graficas,
-    )
+        usados_bandeja = False
+        if incluir_pendientes_movil.lower() == "true":
+            for item in listar_bandeja():
+                ruta_item = Path(item.get("ruta", ""))
+                if not ruta_item.exists():
+                    continue
+                usados_bandeja = True
+                cat = item.get("categoria", "montaje")
+                if item.get("nota"):
+                    texto_datos = (texto_datos + f"\n[Nota celular - {item.get('nombre', '')}]: {item['nota']}").strip()
+                if cat == "apuntes":
+                    ocr_apuntes.append(extraer_texto_imagen(str(ruta_item)))
+                elif cat == "video":
+                    frames, ocr_vid = procesar_video_laboratorio(ruta_item, carpeta_frames)
+                    rutas_montajes.extend(frames)
+                    if ocr_vid:
+                        ocr_apuntes.append(ocr_vid)
+                else:
+                    rutas_montajes.append(ruta_item)
 
-    proyecto["contexto_extraido"] = {
-        "guia": texto_guia,
-        "datos_tablas": texto_datos,
-        "ocr_apuntes": ocr_combinado,
-        "descripcion_imagenes": desc_montajes,
-        "rutas_imagenes": lista_imagenes_doc,
-        "rutas_graficas": lista_graficas_doc,
-    }
+        desc_montajes, lista_imagenes_doc = procesar_fotos_laboratorio(rutas_montajes)
+        ocr_combinado = "\n".join(ocr_apuntes)
+        carpeta_graficas = BASE_DIR / "archivos" / "imagenes" / f"graficas_{proyecto['id']}"
+        lista_graficas_doc = detectar_y_generar_graficas(
+            guia=texto_guia,
+            datos_tablas=texto_datos,
+            ocr_apuntes=ocr_combinado,
+            carpeta_salida=carpeta_graficas,
+            modo_graficas=modo_graficas,
+        )
 
-    res_marco = redactar_marco_teorico(tema, texto_guia)
-    intro = redactar_introduccion(tema, texto_guia)
-    res_desarrollo = redactar_desarrollo_y_preguntas(tema, texto_guia, texto_datos, desc_montajes)
-    analisis = redactar_analisis(texto_guia, texto_datos, ocr_combinado, desc_montajes)
-    conclusiones = redactar_conclusiones(tema, texto_guia, analisis)
-    res_bilingue = redactar_resumen_bilingue(tema, texto_guia, analisis, conclusiones)
+        proyecto["contexto_extraido"] = {
+            "guia": texto_guia,
+            "datos_tablas": texto_datos,
+            "ocr_apuntes": ocr_combinado,
+            "descripcion_imagenes": desc_montajes,
+            "rutas_imagenes": lista_imagenes_doc,
+            "rutas_graficas": lista_graficas_doc,
+        }
 
-    proyecto["borrador"] = {
-        "resumen": res_bilingue["resumen"],
-        "palabras_clave": res_bilingue["palabras_clave"],
-        "abstract": res_bilingue["abstract"],
-        "keywords": res_bilingue["keywords"],
-        "introduccion": intro,
-        "marco_teorico": res_marco["marco_teorico"],
-        "desarrollo_experimental": res_desarrollo["desarrollo_experimental"],
-        "analisis": analisis,
-        "conclusiones": conclusiones,
-        "preguntas_guia": res_desarrollo["preguntas_guia"],
-        "bibliografia": res_marco["bibliografia"],
-    }
-    guardar_sesion(proyecto)
-    if usados_bandeja:
-        vaciar_bandeja()
-    return {"estado": "ok", "proyecto": proyecto}
+        res_marco = redactar_marco_teorico(tema, texto_guia)
+        intro = redactar_introduccion(tema, texto_guia)
+        res_desarrollo = redactar_desarrollo_y_preguntas(tema, texto_guia, texto_datos, desc_montajes)
+        analisis = redactar_analisis(texto_guia, texto_datos, ocr_combinado, desc_montajes)
+        conclusiones = redactar_conclusiones(tema, texto_guia, analisis)
+        res_bilingue = redactar_resumen_bilingue(tema, texto_guia, analisis, conclusiones)
+
+        proyecto["borrador"] = {
+            "resumen": res_bilingue["resumen"],
+            "palabras_clave": res_bilingue["palabras_clave"],
+            "abstract": res_bilingue["abstract"],
+            "keywords": res_bilingue["keywords"],
+            "introduccion": intro,
+            "marco_teorico": res_marco["marco_teorico"],
+            "desarrollo_experimental": res_desarrollo["desarrollo_experimental"],
+            "analisis": analisis,
+            "conclusiones": conclusiones,
+            "preguntas_guia": res_desarrollo["preguntas_guia"],
+            "bibliografia": res_marco["bibliografia"],
+        }
+        guardar_sesion(proyecto)
+        if usados_bandeja:
+            vaciar_bandeja()
+        return {"estado": "ok", "proyecto": proyecto}
+    except HTTPException:
+        raise
+    except Exception as err:
+        registrar_evento("error_generar", f"{type(err).__name__}: {err}\n{traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"{type(err).__name__}: {err}")
 
 
 @app.post("/api/regenerar-seccion")
@@ -314,9 +335,13 @@ async def regenerar_seccion(
     proyecto = obtener_sesion(proyecto_id)
     if not proyecto:
         raise HTTPException(status_code=404, detail="Proyecto no encontrado en sesion.")
-    nuevo_texto = regenerar_seccion_especifica(proyecto, seccion, instruccion_extra)
-    actualizar_seccion_sesion(proyecto_id, seccion, nuevo_texto)
-    return {"estado": "ok", "seccion": seccion, "texto": nuevo_texto}
+    try:
+        nuevo_texto = regenerar_seccion_especifica(proyecto, seccion, instruccion_extra)
+        actualizar_seccion_sesion(proyecto_id, seccion, nuevo_texto)
+        return {"estado": "ok", "seccion": seccion, "texto": nuevo_texto}
+    except Exception as err:
+        registrar_evento("error_regenerar", f"{type(err).__name__}: {err}\n{traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"{type(err).__name__}: {err}")
 
 
 def _construir_archivo_final(
@@ -368,8 +393,8 @@ async def exportar_documento(
             introduccion, marco_teorico, desarrollo_experimental, analisis,
             conclusiones, preguntas_guia, bibliografia
         )
-    except RuntimeError as err:
-        raise HTTPException(status_code=400, detail=str(err))
+    except Exception as err:
+        raise HTTPException(status_code=400, detail=f"{type(err).__name__}: {err}")
     return FileResponse(ruta_final, filename=nombre_descarga)
 
 
@@ -398,5 +423,5 @@ async def guardar_en_drive(
         mime = "application/pdf" if formato.lower() == "pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         resultado = subir_informe_a_drive(ruta_final, mime, carpeta_drive)
     except Exception as err:
-        raise HTTPException(status_code=400, detail=str(err))
+        raise HTTPException(status_code=400, detail=f"{type(err).__name__}: {err}")
     return {"estado": "ok", "archivo": resultado}
