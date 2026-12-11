@@ -1,9 +1,13 @@
 import os
 import cv2
 from pathlib import Path
+
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+
 from llama_cpp import Llama
 from huggingface_hub import hf_hub_download
-from core.configuracion import BASE_DIR
+from core.configuracion import BASE_DIR, registrar_evento
 from ocr.lector_ocr import extraer_texto_imagen
 
 MODELOS_DIR = BASE_DIR / "modelos"
@@ -16,27 +20,41 @@ _llm_texto = None
 
 
 def obtener_ruta_modelo_texto() -> Path:
+    MODELOS_DIR.mkdir(parents=True, exist_ok=True)
     ruta_local = MODELOS_DIR / ARCHIVO_TEXTO
-    if ruta_local.exists():
+    if ruta_local.exists() and ruta_local.stat().st_size > 100_000_000:
         return ruta_local
-    descargado = hf_hub_download(
-        repo_id=REPO_TEXTO,
-        filename=ARCHIVO_TEXTO,
-        local_dir=str(MODELOS_DIR),
-    )
-    return Path(descargado)
+    registrar_evento("motor_local", f"Descargando modelo local {ARCHIVO_TEXTO} en {MODELOS_DIR}")
+    try:
+        descargado = hf_hub_download(
+            repo_id=REPO_TEXTO,
+            filename=ARCHIVO_TEXTO,
+            local_dir=str(MODELOS_DIR),
+        )
+        return Path(descargado)
+    except Exception as e:
+        raise RuntimeError(
+            f"No se pudo descargar el modelo local ({ARCHIVO_TEXTO}). "
+            f"Verifica tu conexion a internet o permisos de escritura en {MODELOS_DIR}. Detalle: {e}"
+        ) from e
 
 
 def obtener_llm_texto() -> Llama:
     global _llm_texto
     if _llm_texto is None:
         ruta = obtener_ruta_modelo_texto()
-        _llm_texto = Llama(
-            model_path=str(ruta),
-            n_ctx=4096,
-            n_threads=max(2, (os.cpu_count() or 4) - 1),
-            verbose=False,
-        )
+        try:
+            _llm_texto = Llama(
+                model_path=str(ruta),
+                n_ctx=4096,
+                n_threads=max(2, (os.cpu_count() or 4) - 1),
+                verbose=False,
+            )
+        except Exception as e:
+            raise RuntimeError(
+                f"No se pudo iniciar el motor de texto local (llama-cpp) con '{ruta.name}'. "
+                f"Detalle: {e}"
+            ) from e
     return _llm_texto
 
 
