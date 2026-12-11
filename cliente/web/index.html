@@ -170,7 +170,7 @@
                 <button type="submit" id="btn-generar" class="btn btn-primary">Procesar en el PC y Generar Informe</button>
             </form>
             <div id="estado-carga" class="loading hidden">
-                Procesando archivos, tablas, graficas y redaccion cientifica en el motor local...
+                Procesando archivos, tablas, graficas y redaccion cientifica en el motor local... (La primera vez puede tardar unos minutos si descarga el modelo local).
             </div>
         </section>
 
@@ -207,6 +207,24 @@
         let urlMovilActual = "";
         let estadoUpdateCache = null;
 
+        async function leerJsonSeguro(resp) {
+            const texto = await resp.text();
+            let data = null;
+            try {
+                data = texto ? JSON.parse(texto) : {};
+            } catch {
+                data = null;
+            }
+            if (!resp.ok) {
+                const detalle = (data && data.detail) || texto || `Error HTTP ${resp.status}`;
+                throw new Error(detalle);
+            }
+            if (!data) {
+                throw new Error(texto || "Respuesta vacia o invalida del servidor.");
+            }
+            return data;
+        }
+
         function construirFormExportacion(formato) {
             const fd = new FormData();
             fd.append("proyecto_id", proyectoActualId); fd.append("formato", formato);
@@ -226,6 +244,11 @@
 
         document.getElementById("form-informe").addEventListener("submit", async (e) => {
             e.preventDefault();
+            const archivoPlantilla = document.getElementById("plantilla").files[0];
+            if (!archivoPlantilla || !archivoPlantilla.name.toLowerCase().endsWith(".docx")) {
+                alert("La plantilla debe ser un archivo Word (.docx). Si la tienes en PDF, abrela en Word y guardala como .docx.");
+                return;
+            }
             const btn = document.getElementById("btn-generar");
             const estado = document.getElementById("estado-carga");
             btn.disabled = true; estado.classList.remove("hidden");
@@ -237,8 +260,7 @@
                     headers: { "X-Agente-ID": "cliente-movil-local" },
                     body: formData
                 });
-                const data = await resp.json();
-                if (!resp.ok) throw new Error(data.detail || "Error al procesar.");
+                const data = await leerJsonSeguro(resp);
                 const proy = data.proyecto;
                 proyectoActualId = proy.id;
                 document.getElementById("badge-proyecto").textContent = `ID: ${proy.id}`;
@@ -273,8 +295,7 @@
             formData.append("instruccion_extra", instruccion);
             try {
                 const resp = await fetch("/api/regenerar-seccion", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: formData });
-                if (!resp.ok) throw new Error("No se pudo regenerar.");
-                const data = await resp.json();
+                const data = await leerJsonSeguro(resp);
                 campo.value = data.texto;
             } catch (err) { alert(err.message); campo.value = textoPrevio; }
             finally { campo.disabled = false; }
@@ -284,7 +305,12 @@
             if (!proyectoActualId) return;
             try {
                 const resp = await fetch("/api/exportar", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: construirFormExportacion(formato) });
-                if (!resp.ok) { const errData = await resp.json().catch(() => ({})); throw new Error(errData.detail || "Error al exportar."); }
+                if (!resp.ok) {
+                    const texto = await resp.text();
+                    let msg = texto || "Error al exportar.";
+                    try { msg = JSON.parse(texto).detail || msg; } catch {}
+                    throw new Error(msg);
+                }
                 const blob = await resp.blob();
                 const url = window.URL.createObjectURL(blob);
                 const a = document.createElement("a");
@@ -299,8 +325,7 @@
             if (!confirm(`Se abrira el navegador para elegir la cuenta de Google Drive y guardar el informe en formato ${formato.toUpperCase()}. ¿Continuar?`)) return;
             try {
                 const resp = await fetch("/api/guardar-drive", { method: "POST", headers: { "X-Agente-ID": "cliente-movil-local" }, body: construirFormExportacion(formato) });
-                const data = await resp.json();
-                if (!resp.ok) throw new Error(data.detail || "Error al guardar en Drive.");
+                const data = await leerJsonSeguro(resp);
                 alert(`Guardado en Google Drive: ${data.archivo.nombre}`);
             } catch (err) { alert("Error: " + err.message); }
         }
@@ -501,8 +526,7 @@
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ token })
                 });
-                const d = await resp.json();
-                if (!resp.ok) throw new Error(d.detail || "No se pudo guardar el token.");
+                const d = await leerJsonSeguro(resp);
                 actualizarBotonToken(Boolean(d.configurado));
                 input.value = "";
                 if (d.actualizacion) {
